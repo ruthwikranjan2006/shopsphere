@@ -6,9 +6,15 @@
   --color-surface: #ffffff;
   --color-surface-muted: #f4f4f5;
   --color-ink: #18181b;
+  --color-ink-secondary: #52525b;
   --color-ink-muted: #71717a;
   --color-border-subtle: #e4e4e7;
+  --color-border-strong: #d4d4d8;
   --color-accent: #0f766e;
+  --color-accent-hover: #115e59;
+  --color-success: #15803d;
+  --color-warning: #b45309;
+  --color-danger: #b91c1c;
 }
 
 @layer base {
@@ -16,5 +22,33 @@
     font-family: var(--font-sans);
     color: var(--color-ink);
     background-color: var(--color-canvas);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+  }
+
+  button:not(:disabled),
+  a[href],
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
