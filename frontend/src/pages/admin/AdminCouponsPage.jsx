@@ -135,7 +135,7 @@ export default function AdminCouponsPage() {
       key: 'isActive',
       header: 'Status',
       render: (row) => (
-        <Badge tone={row.isActive ? 'success' : 'neutral'}>
+        <Badge plain tone={row.isActive ? 'success' : 'neutral'}>
           {row.isActive ? 'Active' : 'Inactive'}
         </Badge>
       ),

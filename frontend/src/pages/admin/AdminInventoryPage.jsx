@@ -87,6 +87,7 @@ export default function AdminInventoryPage() {
       cellClassName: 'tabular-nums',
       render: (row) => (
         <Badge
+          plain
           tone={
             row.stockQuantity === 0 ? 'danger' : row.stockQuantity <= 5 ? 'warning' : 'success'
           }
@@ -132,7 +133,7 @@ export default function AdminInventoryPage() {
     {
       key: 'movementType',
       header: 'Type',
-      render: (row) => <Badge>{row.movementType}</Badge>,
+      render: (row) => <Badge plain>{row.movementType}</Badge>,
     },
     {
       key: 'quantityChange',

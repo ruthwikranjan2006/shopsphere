@@ -66,6 +66,7 @@ export default function AdminReviewsPage() {
       header: 'Status',
       render: (row) => (
         <Badge
+          plain
           tone={
             row.status === 'APPROVED'
               ? 'success'

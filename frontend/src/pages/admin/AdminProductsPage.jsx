@@ -110,6 +110,7 @@ export default function AdminProductsPage() {
       cellClassName: 'tabular-nums',
       render: (row) => (
         <Badge
+          plain
           tone={
             row.stockQuantity === 0 ? 'danger' : row.stockQuantity <= 5 ? 'warning' : 'neutral'
           }
@@ -123,6 +124,7 @@ export default function AdminProductsPage() {
       header: 'Status',
       render: (row) => (
         <Badge
+          plain
           tone={
             row.status === 'PUBLISHED'
               ? 'success'

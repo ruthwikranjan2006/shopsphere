@@ -114,6 +114,7 @@ export default function AdminOrdersPage() {
       header: 'Fulfillment',
       render: (row) => (
         <Badge
+          plain
           tone={
             row.orderStatus === 'DELIVERED'
               ? 'success'
@@ -130,7 +131,7 @@ export default function AdminOrdersPage() {
       key: 'paymentStatus',
       header: 'Payment',
       render: (row) => (
-        <Badge tone={row.paymentStatus === 'PAID' ? 'success' : 'neutral'}>
+        <Badge plain tone={row.paymentStatus === 'PAID' ? 'success' : 'neutral'}>
           {row.paymentStatus} (COD)
         </Badge>
       ),

@@ -8,7 +8,29 @@ const TONE_MAP = {
   accent: 'bg-[#F0FDFA] text-[#0F766E] border-[#99F6E4]',
 };
 
-export default function Badge({ children, tone = 'neutral', className = '' }) {
+const PLAIN_TONE_MAP = {
+  neutral: 'text-[#52525B]',
+  success: 'text-[#15803D]',
+  warning: 'text-[#B45309]',
+  danger: 'text-[#B91C1C]',
+  accent: 'text-[#0F766E]',
+};
+
+export default function Badge({ children, tone = 'neutral', plain = false, className = '' }) {
+  if (plain) {
+    return (
+      <span
+        className={cn(
+          'text-xs font-medium',
+          PLAIN_TONE_MAP[tone] || PLAIN_TONE_MAP.neutral,
+          className
+        )}
+      >
+        {children}
+      </span>
+    );
+  }
+
   return (
     <span
       className={cn(

@@ -81,7 +81,7 @@ export default function AdminCustomersPage() {
       key: 'accountStatus',
       header: 'Status',
       render: (row) => (
-        <Badge tone={row.accountStatus === 'ACTIVE' ? 'success' : 'danger'}>
+        <Badge plain tone={row.accountStatus === 'ACTIVE' ? 'success' : 'danger'}>
           {row.accountStatus}
         </Badge>
       ),

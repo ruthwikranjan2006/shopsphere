@@ -94,6 +94,7 @@ export default function AdminDashboardPage() {
       header: 'Status',
       render: (row) => (
         <Badge
+          plain
           tone={
             row.orderStatus === 'DELIVERED'
               ? 'success'
@@ -193,7 +194,7 @@ export default function AdminDashboardPage() {
                     <p className="font-medium text-[#18181B]">{p.name}</p>
                     <p className="font-mono text-[11px] text-[#71717A]">{p.sku}</p>
                   </div>
-                  <Badge tone={p.stockQuantity === 0 ? 'danger' : 'warning'}>
+                  <Badge plain tone={p.stockQuantity === 0 ? 'danger' : 'warning'}>
                     {p.stockQuantity === 0 ? 'Out of stock' : `${p.stockQuantity} left`}
                   </Badge>
                 </li>

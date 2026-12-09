@@ -97,6 +97,7 @@ export default function AdminNotificationsPage() {
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <Badge
+                    plain
                     tone={
                       n.type === 'OUT_OF_STOCK'
                         ? 'danger'
