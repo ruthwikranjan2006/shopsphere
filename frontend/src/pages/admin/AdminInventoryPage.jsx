@@ -1,48 +1,96 @@
-import { useState } from 'react';
-import { SAMPLE_MOVEMENTS, SAMPLE_PRODUCTS } from '../../data/uiFoundationData';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  adjustProductInventory,
+  fetchInventoryList,
+  fetchInventoryMovements,
+} from '../../services/adminService';
 import { formatDate } from '../../utils/format';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import DataTable from '../../components/ui/DataTable';
 import Modal from '../../components/ui/Modal';
-import FormInput, { CheckboxInput } from '../../components/ui/FormInput';
+import Pagination from '../../components/ui/Pagination';
+import LoadingSpinner from '../../components/ui/LoadingState';
+import ErrorState from '../../components/ui/ErrorState';
+import FormInput, { CheckboxInput, SelectInput } from '../../components/ui/FormInput';
 import { useToast } from '../../context/ToastContext';
 
 export default function AdminInventoryPage() {
-  const [products, setProducts] = useState(SAMPLE_PRODUCTS);
+  const [products, setProducts] = useState([]);
+  const [movements, setMovements] = useState([]);
+  const [movPagination, setMovPagination] = useState({ page: 1, totalPages: 1 });
+  const [movPage, setMovPage] = useState(1);
   const [lowStockOnly, setLowStockOnly] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
   const [adjustTarget, setAdjustTarget] = useState(null);
-  const [delta, setDelta] = useState('0');
+  const [delta, setDelta] = useState('5');
+  const [movementType, setMovementType] = useState('RESTOCK');
   const [reason, setReason] = useState('');
+  const [saving, setSaving] = useState(false);
   const { showToast } = useToast();
 
-  const rows = lowStockOnly ? products.filter((p) => p.stockQuantity <= 6) : products;
+  const loadInventory = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [invData, movData] = await Promise.all([
+        fetchInventoryList({ lowStock: lowStockOnly ? 'true' : undefined }),
+        fetchInventoryMovements({ page: movPage, limit: 15 }),
+      ]);
+      setProducts(invData.products);
+      setMovements(movData.movements);
+      setMovPagination(movData.pagination);
+    } catch (err) {
+      setError(err.message || 'Unable to load inventory.');
+    } finally {
+      setLoading(false);
+    }
+  }, [lowStockOnly, movPage]);
 
-  const handleAdjust = (e) => {
+  useEffect(() => {
+    loadInventory();
+  }, [loadInventory]);
+
+  const handleAdjust = async (e) => {
     e.preventDefault();
     if (!adjustTarget) return;
-    const change = Number(delta);
-    const nextQty = Math.max(0, adjustTarget.stockQuantity + change);
-    setProducts((prev) =>
-      prev.map((p) => (p.id === adjustTarget.id ? { ...p, stockQuantity: nextQty } : p))
-    );
-    showToast({
-      title: `Stock updated for ${adjustTarget.sku}`,
-      description: `Preview adjusted to ${nextQty} units.`,
-      variant: 'success',
-    });
-    setAdjustTarget(null);
+    setSaving(true);
+    try {
+      await adjustProductInventory(adjustTarget.id, {
+        quantityChange: Number(delta),
+        movementType,
+        reason: reason.trim(),
+      });
+      showToast({ title: `Stock updated for ${adjustTarget.sku}`, variant: 'success' });
+      setAdjustTarget(null);
+      await loadInventory();
+    } catch (err) {
+      showToast({ title: err.message || 'Stock adjustment failed', variant: 'error' });
+    } finally {
+      setSaving(false);
+    }
   };
 
   const stockColumns = [
     { key: 'sku', header: 'SKU', cellClassName: 'font-mono text-xs' },
     { key: 'name', header: 'Product', cellClassName: 'font-medium' },
     {
+      key: 'category',
+      header: 'Category',
+      render: (row) => row.category?.name || '—',
+    },
+    {
       key: 'stockQuantity',
       header: 'Available',
       cellClassName: 'tabular-nums',
       render: (row) => (
-        <Badge tone={row.stockQuantity === 0 ? 'danger' : row.stockQuantity <= 6 ? 'warning' : 'success'}>
+        <Badge
+          tone={
+            row.stockQuantity === 0 ? 'danger' : row.stockQuantity <= 5 ? 'warning' : 'success'
+          }
+        >
           {row.stockQuantity} units
         </Badge>
       ),
@@ -58,6 +106,7 @@ export default function AdminInventoryPage() {
           onClick={() => {
             setAdjustTarget(row);
             setDelta('5');
+            setMovementType('RESTOCK');
             setReason('Supplier restock');
           }}
           className="text-xs font-medium text-[#0F766E] hover:underline"
@@ -69,24 +118,29 @@ export default function AdminInventoryPage() {
   ];
 
   const movementColumns = [
-    { key: 'sku', header: 'SKU', cellClassName: 'font-mono text-xs' },
-    { key: 'productName', header: 'Product' },
     {
-      key: 'type',
-      header: 'Type',
-      render: (row) => <Badge>{row.type}</Badge>,
+      key: 'sku',
+      header: 'SKU',
+      cellClassName: 'font-mono text-xs',
+      render: (row) => row.product?.sku || '—',
     },
     {
-      key: 'change',
+      key: 'productName',
+      header: 'Product',
+      render: (row) => row.product?.name || '—',
+    },
+    {
+      key: 'movementType',
+      header: 'Type',
+      render: (row) => <Badge>{row.movementType}</Badge>,
+    },
+    {
+      key: 'quantityChange',
       header: 'Change',
       cellClassName: 'tabular-nums font-medium',
-      render: (row) => (row.change > 0 ? `+${row.change}` : row.change),
+      render: (row) => (row.quantityChange > 0 ? `+${row.quantityChange}` : row.quantityChange),
     },
-    {
-      key: 'newQty',
-      header: 'New Qty',
-      cellClassName: 'tabular-nums',
-    },
+    { key: 'newQuantity', header: 'New Qty', cellClassName: 'tabular-nums' },
     { key: 'reason', header: 'Reason', cellClassName: 'text-xs text-[#52525B]' },
     {
       key: 'createdAt',
@@ -107,18 +161,31 @@ export default function AdminInventoryPage() {
 
         <CheckboxInput
           id="low-stock-filter"
-          label="Show low-stock items only (≤ 6)"
+          label="Show low-stock items only (≤ 5)"
           checked={lowStockOnly}
           onChange={(e) => setLowStockOnly(e.target.checked)}
         />
       </div>
 
-      <DataTable columns={stockColumns} rows={rows} />
+      {loading ? (
+        <LoadingSpinner label="Loading inventory..." />
+      ) : error ? (
+        <ErrorState description={error} onRetry={loadInventory} />
+      ) : (
+        <>
+          <DataTable columns={stockColumns} rows={products} />
 
-      <div className="space-y-3">
-        <h2 className="text-base font-semibold text-[#18181B]">Stock Movement History</h2>
-        <DataTable columns={movementColumns} rows={SAMPLE_MOVEMENTS} />
-      </div>
+          <div className="space-y-4">
+            <h2 className="text-base font-semibold text-[#18181B]">Stock Movement History</h2>
+            <DataTable columns={movementColumns} rows={movements} />
+            <Pagination
+              currentPage={movPagination.page}
+              totalPages={movPagination.totalPages}
+              onPageChange={setMovPage}
+            />
+          </div>
+        </>
+      )}
 
       <Modal
         isOpen={Boolean(adjustTarget)}
@@ -127,8 +194,19 @@ export default function AdminInventoryPage() {
       >
         <form onSubmit={handleAdjust} className="space-y-4">
           <p className="text-xs text-[#52525B]">
-            Current stock for <strong>{adjustTarget?.name}</strong>: {adjustTarget?.stockQuantity} units
+            Current stock for <strong>{adjustTarget?.name}</strong>: {adjustTarget?.stockQuantity}{' '}
+            units
           </p>
+          <SelectInput
+            label="Movement type"
+            name="movementType"
+            value={movementType}
+            onChange={(e) => setMovementType(e.target.value)}
+            options={[
+              { value: 'RESTOCK', label: 'Restock' },
+              { value: 'ADJUSTMENT', label: 'Manual Adjustment' },
+            ]}
+          />
           <FormInput
             label="Quantity change (+ to add, - to deduct)"
             name="delta"
@@ -148,7 +226,7 @@ export default function AdminInventoryPage() {
             <Button variant="secondary" size="sm" onClick={() => setAdjustTarget(null)}>
               Cancel
             </Button>
-            <Button type="submit" size="sm">
+            <Button type="submit" size="sm" loading={saving}>
               Apply Adjustment
             </Button>
           </div>

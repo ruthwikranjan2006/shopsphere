@@ -1,25 +1,61 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Bell, Check } from 'lucide-react';
-import { SAMPLE_NOTIFICATIONS } from '../../data/uiFoundationData';
+import {
+  fetchAdminNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+} from '../../services/adminService';
 import { formatDate } from '../../utils/format';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import EmptyState from '../../components/ui/EmptyState';
+import LoadingSpinner from '../../components/ui/LoadingState';
+import ErrorState from '../../components/ui/ErrorState';
+import { useToast } from '../../context/ToastContext';
 
 export default function AdminNotificationsPage() {
-  const [notifications, setNotifications] = useState(SAMPLE_NOTIFICATIONS);
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const { showToast } = useToast();
 
-  const markRead = (id) => {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, isRead: true } : n))
-    );
+  const loadNotifications = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const data = await fetchAdminNotifications(false);
+      setNotifications(data.notifications);
+      setUnreadCount(data.unreadCount);
+    } catch (err) {
+      setError(err.message || 'Unable to load notifications.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadNotifications();
+  }, [loadNotifications]);
+
+  const handleMarkRead = async (id) => {
+    try {
+      await markNotificationRead(id);
+      await loadNotifications();
+    } catch (err) {
+      showToast({ title: err.message || 'Could not update notification', variant: 'error' });
+    }
   };
 
-  const markAllRead = () => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+  const handleMarkAllRead = async () => {
+    try {
+      await markAllNotificationsRead();
+      showToast({ title: 'All notifications marked as read', variant: 'success' });
+      await loadNotifications();
+    } catch (err) {
+      showToast({ title: err.message || 'Could not update notifications', variant: 'error' });
+    }
   };
-
-  const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   return (
     <div className="space-y-6">
@@ -32,14 +68,18 @@ export default function AdminNotificationsPage() {
         </div>
 
         {unreadCount > 0 && (
-          <Button variant="secondary" size="sm" onClick={markAllRead}>
+          <Button variant="secondary" size="sm" onClick={handleMarkAllRead}>
             <Check className="h-3.5 w-3.5" />
             Mark All Read
           </Button>
         )}
       </div>
 
-      {notifications.length === 0 ? (
+      {loading ? (
+        <LoadingSpinner label="Loading notifications..." />
+      ) : error ? (
+        <ErrorState description={error} onRetry={loadNotifications} />
+      ) : notifications.length === 0 ? (
         <EmptyState
           icon={Bell}
           title="No notifications"
@@ -58,9 +98,9 @@ export default function AdminNotificationsPage() {
                 <div className="flex items-center gap-2">
                   <Badge
                     tone={
-                      n.type === 'Out of Stock'
+                      n.type === 'OUT_OF_STOCK'
                         ? 'danger'
-                        : n.type === 'Low Stock'
+                        : n.type === 'LOW_STOCK'
                         ? 'warning'
                         : 'accent'
                     }
@@ -78,7 +118,7 @@ export default function AdminNotificationsPage() {
               {!n.isRead && (
                 <button
                   type="button"
-                  onClick={() => markRead(n.id)}
+                  onClick={() => handleMarkRead(n.id)}
                   className="text-xs font-medium text-[#0F766E] hover:underline"
                 >
                   Mark read

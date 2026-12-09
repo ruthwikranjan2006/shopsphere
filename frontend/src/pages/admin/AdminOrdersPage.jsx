@@ -1,49 +1,96 @@
-import { useState } from 'react';
-import { SAMPLE_ORDERS } from '../../data/uiFoundationData';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  fetchAdminOrders,
+  updateAdminOrderStatus,
+  updateAdminPaymentStatus,
+} from '../../services/adminService';
 import { formatCurrency, formatDate } from '../../utils/format';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import DataTable from '../../components/ui/DataTable';
 import Modal from '../../components/ui/Modal';
+import Pagination from '../../components/ui/Pagination';
+import LoadingSpinner from '../../components/ui/LoadingState';
+import ErrorState from '../../components/ui/ErrorState';
 import { SelectInput } from '../../components/ui/FormInput';
 import SearchBar from '../../components/common/SearchBar';
 import { useToast } from '../../context/ToastContext';
 
-const ORDER_STATUSES = ['Pending', 'Confirmed', 'Processing', 'Shipped', 'Delivered', 'Cancelled'];
+const ORDER_STATUSES = [
+  'PENDING',
+  'CONFIRMED',
+  'PROCESSING',
+  'SHIPPED',
+  'DELIVERED',
+  'CANCELLED',
+];
+
+const PAYMENT_STATUSES = ['PENDING', 'PAID', 'FAILED', 'REFUNDED'];
 
 export default function AdminOrdersPage() {
-  const [orders, setOrders] = useState(SAMPLE_ORDERS);
+  const [orders, setOrders] = useState([]);
+  const [pagination, setPagination] = useState({ page: 1, totalPages: 1 });
   const [query, setQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('All');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [page, setPage] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
   const [selectedOrder, setSelectedOrder] = useState(null);
-  const [nextStatus, setNextStatus] = useState('Pending');
+  const [nextOrderStatus, setNextOrderStatus] = useState('PENDING');
+  const [nextPaymentStatus, setNextPaymentStatus] = useState('PENDING');
+  const [saving, setSaving] = useState(false);
   const { showToast } = useToast();
 
-  const filtered = orders.filter((o) => {
-    if (statusFilter !== 'All' && o.orderStatus !== statusFilter) return false;
-    const q = query.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      o.orderNumber.toLowerCase().includes(q) ||
-      o.customerName.toLowerCase().includes(q)
-    );
-  });
+  const loadOrders = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const data = await fetchAdminOrders({
+        q: query.trim() || undefined,
+        status: statusFilter,
+        page,
+        limit: 15,
+      });
+      setOrders(data.orders);
+      setPagination(data.pagination);
+    } catch (err) {
+      setError(err.message || 'Unable to load orders.');
+    } finally {
+      setLoading(false);
+    }
+  }, [query, statusFilter, page]);
+
+  useEffect(() => {
+    loadOrders();
+  }, [loadOrders]);
 
   const openOrder = (order) => {
     setSelectedOrder(order);
-    setNextStatus(order.orderStatus);
+    setNextOrderStatus(order.orderStatus);
+    setNextPaymentStatus(order.paymentStatus);
   };
 
-  const handleStatusSave = () => {
+  const handleSave = async () => {
     if (!selectedOrder) return;
-    setOrders((prev) =>
-      prev.map((o) => (o.id === selectedOrder.id ? { ...o, orderStatus: nextStatus } : o))
-    );
-    showToast({
-      title: `Order ${selectedOrder.orderNumber} updated to ${nextStatus}`,
-      variant: 'success',
-    });
-    setSelectedOrder(null);
+    setSaving(true);
+    try {
+      if (nextOrderStatus !== selectedOrder.orderStatus) {
+        await updateAdminOrderStatus(selectedOrder.id, nextOrderStatus);
+      }
+      if (nextPaymentStatus !== selectedOrder.paymentStatus) {
+        await updateAdminPaymentStatus(selectedOrder.id, {
+          paymentStatus: nextPaymentStatus,
+        });
+      }
+      showToast({ title: `Order ${selectedOrder.orderNumber} updated`, variant: 'success' });
+      setSelectedOrder(null);
+      await loadOrders();
+    } catch (err) {
+      showToast({ title: err.message || 'Unable to update order', variant: 'error' });
+    } finally {
+      setSaving(false);
+    }
   };
 
   const columns = [
@@ -52,7 +99,11 @@ export default function AdminOrdersPage() {
       header: 'Order #',
       cellClassName: 'font-mono text-xs font-semibold',
     },
-    { key: 'customerName', header: 'Customer' },
+    {
+      key: 'customer',
+      header: 'Customer',
+      render: (row) => row.user?.name || row.shippingFullName,
+    },
     {
       key: 'createdAt',
       header: 'Date',
@@ -64,9 +115,9 @@ export default function AdminOrdersPage() {
       render: (row) => (
         <Badge
           tone={
-            row.orderStatus === 'Delivered'
+            row.orderStatus === 'DELIVERED'
               ? 'success'
-              : row.orderStatus === 'Cancelled'
+              : row.orderStatus === 'CANCELLED'
               ? 'danger'
               : 'warning'
           }
@@ -78,7 +129,11 @@ export default function AdminOrdersPage() {
     {
       key: 'paymentStatus',
       header: 'Payment',
-      render: (row) => <Badge>{row.paymentStatus} (COD)</Badge>,
+      render: (row) => (
+        <Badge tone={row.paymentStatus === 'PAID' ? 'success' : 'neutral'}>
+          {row.paymentStatus} (COD)
+        </Badge>
+      ),
     },
     {
       key: 'total',
@@ -108,7 +163,7 @@ export default function AdminOrdersPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-[#18181B]">Orders</h1>
         <p className="mt-1 text-xs text-[#71717A]">
-          Search customer orders, inspect purchase snapshots, and update fulfillment status.
+          Search customer orders, inspect purchase snapshots, and update fulfillment or COD collection status.
         </p>
       </div>
 
@@ -116,7 +171,10 @@ export default function AdminOrdersPage() {
         <SearchBar
           initialQuery={query}
           placeholder="Search order # or customer..."
-          onSearch={setQuery}
+          onSearch={(next) => {
+            setQuery(next);
+            setPage(1);
+          }}
           className="w-full sm:max-w-xs"
         />
         <div className="w-48">
@@ -124,16 +182,32 @@ export default function AdminOrdersPage() {
             label="Filter status"
             name="statusFilter"
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(1);
+            }}
             options={[
-              { value: 'All', label: 'All statuses' },
+              { value: 'ALL', label: 'All statuses' },
               ...ORDER_STATUSES.map((s) => ({ value: s, label: s })),
             ]}
           />
         </div>
       </div>
 
-      <DataTable columns={columns} rows={filtered} />
+      {loading ? (
+        <LoadingSpinner label="Loading orders..." />
+      ) : error ? (
+        <ErrorState description={error} onRetry={loadOrders} />
+      ) : (
+        <div className="space-y-6">
+          <DataTable columns={columns} rows={orders} />
+          <Pagination
+            currentPage={pagination.page}
+            totalPages={pagination.totalPages}
+            onPageChange={setPage}
+          />
+        </div>
+      )}
 
       <Modal
         isOpen={Boolean(selectedOrder)}
@@ -142,26 +216,40 @@ export default function AdminOrdersPage() {
       >
         {selectedOrder && (
           <div className="space-y-4">
-            <div className="text-xs text-[#52525B]">
-              <p className="font-semibold text-[#18181B]">{selectedOrder.customerName}</p>
-              <p>{selectedOrder.address.addressLine}, {selectedOrder.address.city}</p>
-              <p className="mt-1">Total: {formatCurrency(selectedOrder.total)} ({selectedOrder.paymentMethod})</p>
+            <div className="rounded-md border border-[#E4E4E7] bg-[#FAFAF9] p-3 text-xs text-[#52525B]">
+              <p className="font-semibold text-[#18181B]">{selectedOrder.shippingFullName}</p>
+              <p>
+                {selectedOrder.shippingAddressLine}, {selectedOrder.shippingCity},{' '}
+                {selectedOrder.shippingState} {selectedOrder.shippingPostalCode}
+              </p>
+              <p className="mt-1">
+                Total: <strong>{formatCurrency(selectedOrder.total)}</strong> &bull; Items:{' '}
+                {selectedOrder.items?.length || 0}
+              </p>
             </div>
 
             <SelectInput
               label="Fulfillment status"
-              name="nextStatus"
-              value={nextStatus}
-              onChange={(e) => setNextStatus(e.target.value)}
+              name="nextOrderStatus"
+              value={nextOrderStatus}
+              onChange={(e) => setNextOrderStatus(e.target.value)}
               options={ORDER_STATUSES.map((s) => ({ value: s, label: s }))}
+            />
+
+            <SelectInput
+              label="COD payment status"
+              name="nextPaymentStatus"
+              value={nextPaymentStatus}
+              onChange={(e) => setNextPaymentStatus(e.target.value)}
+              options={PAYMENT_STATUSES.map((s) => ({ value: s, label: s }))}
             />
 
             <div className="flex justify-end gap-3 border-t border-[#E4E4E7] pt-4">
               <Button variant="secondary" size="sm" onClick={() => setSelectedOrder(null)}>
                 Cancel
               </Button>
-              <Button size="sm" onClick={handleStatusSave}>
-                Update Status
+              <Button size="sm" loading={saving} onClick={handleSave}>
+                Save Changes
               </Button>
             </div>
           </div>

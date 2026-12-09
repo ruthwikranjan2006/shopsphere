@@ -1,20 +1,47 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
-import { SAMPLE_CATEGORIES } from '../../data/uiFoundationData';
+import {
+  createAdminCategory,
+  deleteAdminCategory,
+  fetchAdminCategories,
+  updateAdminCategory,
+} from '../../services/adminService';
 import Button from '../../components/ui/Button';
 import DataTable from '../../components/ui/DataTable';
 import Modal from '../../components/ui/Modal';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import LoadingSpinner from '../../components/ui/LoadingState';
+import ErrorState from '../../components/ui/ErrorState';
 import FormInput, { TextareaInput } from '../../components/ui/FormInput';
 import { useToast } from '../../context/ToastContext';
 
 export default function AdminCategoriesPage() {
-  const [categories, setCategories] = useState(SAMPLE_CATEGORIES);
+  const [categories, setCategories] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({ name: '', slug: '', description: '' });
   const [deleteTarget, setDeleteTarget] = useState(null);
   const { showToast } = useToast();
+
+  const loadCategories = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const data = await fetchAdminCategories();
+      setCategories(data);
+    } catch (err) {
+      setError(err.message || 'Unable to load categories.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadCategories();
+  }, [loadCategories]);
 
   const openCreate = () => {
     setEditing(null);
@@ -24,32 +51,46 @@ export default function AdminCategoriesPage() {
 
   const openEdit = (cat) => {
     setEditing(cat);
-    setForm({ name: cat.name, slug: cat.slug, description: cat.description });
+    setForm({ name: cat.name, slug: cat.slug, description: cat.description || '' });
     setModalOpen(true);
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
-    if (editing) {
-      setCategories((prev) =>
-        prev.map((c) => (c.id === editing.id ? { ...c, ...form } : c))
-      );
-      showToast({ title: 'Category updated in preview', variant: 'info' });
-    } else {
-      setCategories((prev) => [
-        ...prev,
-        { id: `cat-${Date.now()}`, ...form, productCount: 0 },
-      ]);
-      showToast({ title: 'Category added in preview', variant: 'info' });
+    setSaving(true);
+    try {
+      const payload = {
+        name: form.name.trim(),
+        slug: form.slug.trim() || undefined,
+        description: form.description.trim() || null,
+      };
+      if (editing) {
+        await updateAdminCategory(editing.id, payload);
+        showToast({ title: 'Category updated', variant: 'success' });
+      } else {
+        await createAdminCategory(payload);
+        showToast({ title: 'Category created', variant: 'success' });
+      }
+      setModalOpen(false);
+      await loadCategories();
+    } catch (err) {
+      showToast({ title: err.message || 'Unable to save category', variant: 'error' });
+    } finally {
+      setSaving(false);
     }
-    setModalOpen(false);
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!deleteTarget) return;
-    setCategories((prev) => prev.filter((c) => c.id !== deleteTarget.id));
-    setDeleteTarget(null);
-    showToast({ title: 'Category deleted from preview', variant: 'info' });
+    try {
+      await deleteAdminCategory(deleteTarget.id);
+      setDeleteTarget(null);
+      showToast({ title: 'Category deleted', variant: 'success' });
+      await loadCategories();
+    } catch (err) {
+      setDeleteTarget(null);
+      showToast({ title: err.message || 'Cannot delete category', variant: 'error' });
+    }
   };
 
   const columns = [
@@ -98,7 +139,13 @@ export default function AdminCategoriesPage() {
         </Button>
       </div>
 
-      <DataTable columns={columns} rows={categories} />
+      {loading ? (
+        <LoadingSpinner label="Loading categories..." />
+      ) : error ? (
+        <ErrorState description={error} onRetry={loadCategories} />
+      ) : (
+        <DataTable columns={columns} rows={categories} />
+      )}
 
       <Modal
         isOpen={modalOpen}
@@ -116,8 +163,7 @@ export default function AdminCategoriesPage() {
           <FormInput
             label="URL slug"
             name="slug"
-            required
-            placeholder="home-objects"
+            placeholder="auto-generated if blank"
             value={form.slug}
             onChange={(e) => setForm({ ...form, slug: e.target.value })}
           />
@@ -132,7 +178,7 @@ export default function AdminCategoriesPage() {
             <Button variant="secondary" size="sm" onClick={() => setModalOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" size="sm">
+            <Button type="submit" size="sm" loading={saving}>
               Save
             </Button>
           </div>

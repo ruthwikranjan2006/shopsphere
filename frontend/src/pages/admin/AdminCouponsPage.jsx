@@ -1,52 +1,106 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
-import { SAMPLE_COUPONS } from '../../data/uiFoundationData';
+import {
+  createAdminCoupon,
+  deleteAdminCoupon,
+  fetchAdminCoupons,
+  updateAdminCoupon,
+} from '../../services/adminService';
 import { formatCurrency, formatDate } from '../../utils/format';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import DataTable from '../../components/ui/DataTable';
 import Modal from '../../components/ui/Modal';
+import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import LoadingSpinner from '../../components/ui/LoadingState';
+import ErrorState from '../../components/ui/ErrorState';
 import FormInput, { CheckboxInput, SelectInput } from '../../components/ui/FormInput';
 import { useToast } from '../../context/ToastContext';
 
 export default function AdminCouponsPage() {
-  const [coupons, setCoupons] = useState(SAMPLE_COUPONS);
+  const [coupons, setCoupons] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [form, setForm] = useState({
     code: '',
-    discountType: 'Percentage',
+    discountType: 'PERCENTAGE',
     discountValue: '10',
     minOrderValue: '100',
-    startDate: '2026-12-09',
-    expiryDate: '2027-01-31',
+    startDate: new Date().toISOString().slice(0, 10),
+    expiryDate: '2027-06-30',
     usageLimit: '250',
     isActive: true,
   });
   const { showToast } = useToast();
 
-  const handleCreate = (e) => {
+  const loadCoupons = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const data = await fetchAdminCoupons();
+      setCoupons(data);
+    } catch (err) {
+      setError(err.message || 'Unable to load coupons.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadCoupons();
+  }, [loadCoupons]);
+
+  const handleCreate = async (e) => {
     e.preventDefault();
-    const created = {
-      id: `coup-${Date.now()}`,
-      code: form.code.trim().toUpperCase(),
-      discountType: form.discountType,
-      discountValue: Number(form.discountValue),
-      minOrderValue: Number(form.minOrderValue),
-      startDate: form.startDate,
-      expiryDate: form.expiryDate,
-      usageLimit: Number(form.usageLimit),
-      usedCount: 0,
-      isActive: form.isActive,
-    };
-    setCoupons((prev) => [created, ...prev]);
-    setModalOpen(false);
-    showToast({ title: `Coupon ${created.code} created in preview`, variant: 'success' });
+    setSaving(true);
+    try {
+      await createAdminCoupon({
+        code: form.code.trim().toUpperCase(),
+        discountType: form.discountType,
+        discountValue: Number(form.discountValue),
+        minOrderValue: Number(form.minOrderValue),
+        startDate: new Date(form.startDate).toISOString(),
+        expiryDate: new Date(`${form.expiryDate}T23:59:59Z`).toISOString(),
+        usageLimit: Number(form.usageLimit),
+        isActive: form.isActive,
+      });
+      setModalOpen(false);
+      showToast({ title: `Coupon ${form.code.toUpperCase()} created`, variant: 'success' });
+      await loadCoupons();
+    } catch (err) {
+      showToast({ title: err.message || 'Unable to create coupon', variant: 'error' });
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const toggleActive = (id) => {
-    setCoupons((prev) =>
-      prev.map((c) => (c.id === id ? { ...c, isActive: !c.isActive } : c))
-    );
+  const toggleActive = async (coupon) => {
+    try {
+      await updateAdminCoupon(coupon.id, { isActive: !coupon.isActive });
+      showToast({
+        title: `${coupon.code} ${coupon.isActive ? 'deactivated' : 'activated'}`,
+        variant: 'info',
+      });
+      await loadCoupons();
+    } catch (err) {
+      showToast({ title: err.message || 'Unable to update coupon', variant: 'error' });
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      await deleteAdminCoupon(deleteTarget.id);
+      setDeleteTarget(null);
+      showToast({ title: 'Coupon deleted', variant: 'success' });
+      await loadCoupons();
+    } catch (err) {
+      setDeleteTarget(null);
+      showToast({ title: err.message || 'Unable to delete coupon', variant: 'error' });
+    }
   };
 
   const columns = [
@@ -56,7 +110,7 @@ export default function AdminCouponsPage() {
       header: 'Discount',
       cellClassName: 'tabular-nums',
       render: (row) =>
-        row.discountType === 'Percentage'
+        row.discountType === 'PERCENTAGE'
           ? `${row.discountValue}%`
           : formatCurrency(row.discountValue),
     },
@@ -90,15 +144,24 @@ export default function AdminCouponsPage() {
       key: 'actions',
       header: 'Actions',
       headerClassName: 'text-right',
-      cellClassName: 'text-right',
+      cellClassName: 'text-right space-x-3',
       render: (row) => (
-        <button
-          type="button"
-          onClick={() => toggleActive(row.id)}
-          className="text-xs font-medium text-[#0F766E] hover:underline"
-        >
-          {row.isActive ? 'Deactivate' : 'Activate'}
-        </button>
+        <>
+          <button
+            type="button"
+            onClick={() => toggleActive(row)}
+            className="text-xs font-medium text-[#0F766E] hover:underline"
+          >
+            {row.isActive ? 'Deactivate' : 'Activate'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setDeleteTarget(row)}
+            className="text-xs font-medium text-[#B91C1C] hover:underline"
+          >
+            Delete
+          </button>
+        </>
       ),
     },
   ];
@@ -118,7 +181,13 @@ export default function AdminCouponsPage() {
         </Button>
       </div>
 
-      <DataTable columns={columns} rows={coupons} />
+      {loading ? (
+        <LoadingSpinner label="Loading coupons..." />
+      ) : error ? (
+        <ErrorState description={error} onRetry={loadCoupons} />
+      ) : (
+        <DataTable columns={columns} rows={coupons} />
+      )}
 
       <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title="Create Coupon">
         <form onSubmit={handleCreate} className="space-y-4">
@@ -137,8 +206,8 @@ export default function AdminCouponsPage() {
               value={form.discountType}
               onChange={(e) => setForm({ ...form, discountType: e.target.value })}
               options={[
-                { value: 'Percentage', label: 'Percentage (%)' },
-                { value: 'Fixed', label: 'Fixed ($)' },
+                { value: 'PERCENTAGE', label: 'Percentage (%)' },
+                { value: 'FIXED', label: 'Fixed ($)' },
               ]}
             />
             <FormInput
@@ -199,12 +268,21 @@ export default function AdminCouponsPage() {
             <Button variant="secondary" size="sm" onClick={() => setModalOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" size="sm">
+            <Button type="submit" size="sm" loading={saving}>
               Create Coupon
             </Button>
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleDelete}
+        title="Delete coupon"
+        message={`Delete coupon "${deleteTarget?.code || ''}"? Past orders retain their coupon snapshot.`}
+        confirmLabel="Delete"
+      />
     </div>
   );
 }

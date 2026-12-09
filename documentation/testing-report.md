@@ -51,3 +51,11 @@ Testing entries are logged incrementally as each phase is implemented and verifi
 | P5-01 | Frontend Vite production build (`npm run build`) | Passed | Built `1725` modules into `dist/` in `4.90s` with `0` errors |
 | P5-02 | Customer & Auth SSR render with `AuthProvider`, `CartProvider`, `WishlistProvider` | Passed | `11/11` public/auth routes rendered cleanly |
 | P5-03 | Live Vite proxy -> Express -> PostgreSQL customer end-to-end API flow | Passed | Verified catalog, registration, address, cart, checkout preview, COD order, and cancellation |
+
+## Phase 6 — Administrator Dashboard
+
+| Test ID | Scenario | Status | Notes |
+| --- | --- | --- | --- |
+| P6-01 | Frontend Vite production build after fixture removal (`npm run build`) | Passed | Built `1725` modules cleanly with zero `uiFoundationData` references |
+| P6-02 | Admin SSR render verification (`verify-phase6.mjs`) | Passed | All `12/12` admin routes rendered cleanly inside `AdminLayout` |
+| P6-03 | Admin RBAC & live Vite proxy operations | Passed | Customer blocked (`403`), admin overview, category/product CRUD, publish, inventory adjust, and CSV export (`200`) |
