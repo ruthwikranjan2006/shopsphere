@@ -37,9 +37,15 @@ export async function listPaymentsAdmin(status) {
 
 export async function updatePaymentStatusAdmin(orderId, { paymentStatus, transactionRef }) {
   return prisma.$transaction(async (tx) => {
-    const payment = await tx.payment.findUnique({ where: { orderId } });
+    const payment = await tx.payment.findUnique({
+      where: { orderId },
+      include: { order: { select: { orderStatus: true } } },
+    });
     if (!payment) {
       throw new AppError('Payment record not found for this order.', 404);
+    }
+    if (payment.order.orderStatus === 'CANCELLED' && paymentStatus === 'PAID') {
+      throw new AppError('Cannot mark payment as paid for a cancelled order.', 400);
     }
 
     const paidAt = paymentStatus === 'PAID' ? payment.paidAt || new Date() : null;

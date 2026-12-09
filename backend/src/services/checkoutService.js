@@ -8,7 +8,7 @@ const LOW_STOCK_THRESHOLD = 5;
 
 function generateOrderNumber() {
   const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  const suffix = crypto.randomInt(1000, 9999);
+  const suffix = crypto.randomBytes(3).toString('hex').toUpperCase();
   return `SS-${stamp}-${suffix}`;
 }
 
@@ -56,9 +56,20 @@ export async function placeOrder(userId, { addressId, couponCode, paymentMethod 
       throw new AppError('You do not have permission to use this delivery address.', 403);
     }
 
-    // 2. Load customer cart
-    const cart = await tx.cart.findUnique({
+    // 2. Lock customer cart row to serialize concurrent double-checkout attempts for the same user
+    const existingCart = await tx.cart.findUnique({
       where: { userId },
+      select: { id: true },
+    });
+
+    if (!existingCart) {
+      throw new AppError('Cannot place an order with an empty cart.', 400);
+    }
+
+    await tx.$executeRaw`SELECT id FROM "carts" WHERE id = ${existingCart.id}::uuid FOR UPDATE`;
+
+    const cart = await tx.cart.findUnique({
+      where: { id: existingCart.id },
       include: {
         items: {
           orderBy: { createdAt: 'asc' },

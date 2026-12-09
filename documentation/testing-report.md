@@ -59,3 +59,13 @@ Testing entries are logged incrementally as each phase is implemented and verifi
 | P6-01 | Frontend Vite production build after fixture removal (`npm run build`) | Passed | Built `1725` modules cleanly with zero `uiFoundationData` references |
 | P6-02 | Admin SSR render verification (`verify-phase6.mjs`) | Passed | All `12/12` admin routes rendered cleanly inside `AdminLayout` |
 | P6-03 | Admin RBAC & live Vite proxy operations | Passed | Customer blocked (`403`), admin overview, category/product CRUD, publish, inventory adjust, and CSV export (`200`) |
+
+## Phase 7 — Checkout, Payment and Inventory Integration
+
+| Test ID | Scenario | Status | Notes |
+| --- | --- | --- | --- |
+| P7-01 | Empty cart, invalid/cross-user address & expired coupon rollback | Passed | Rejected (`400`/`404`/`403`) with zero stock mutation |
+| P7-02 | Concurrent checkout overselling protection (two users, last unit) | Passed | `Promise.all` produced `[201, 400]` and final stock `0` |
+| P7-03 | Concurrent double-checkout protection (same user cart row lock) | Passed | `SELECT ... FOR UPDATE` serialized double-submit into `[201, 400]` |
+| P7-04 | Multi-item checkout transaction rollback on later stock shortfall | Passed | First item stock remained unchanged (`5`) after second item failed |
+| P7-05 | COD payment lifecycle & concurrent cancellation idempotency | Passed | COD starts `PENDING`, concurrent double-cancel restores stock once (`[200, 409]`), cancelled order rejects `PAID` (`400`), delivered COD marks `PAID` (`200`) |
