@@ -92,3 +92,13 @@ Testing entries are logged incrementally as each phase is implemented and verifi
 | P9-08 | Vite vendor chunk optimization (`npm run build`) | Clean split chunks without errors | Built in `3.88s` (`vendor-react`, `vendor-http`, `vendor-icons`) | Pass | — | — |
 | P9-09 | Full backend test suites (`npm test`) | All 3 suites pass | `17/17` passed (`0` failures) | Pass | — | — |
 | P9-10 | Live Chrome visual & responsive viewport inspection | Desktop/laptop/tablet/mobile screenshots | Blocked (Chrome remote debugging inactive) | Blocked | — | Verified responsive Tailwind classes (`sm:`, `md:`, `lg:`, `overflow-x-auto`) in source; visual capture deferred until Chrome debugging enabled |
+
+## Phase 10 — Deployment and Final Documentation
+
+| Test ID | Scenario | Expected Result | Actual Result | Pass/Fail | Defect Ref | Resolution |
+| --- | --- | --- | --- | --- | --- | --- |
+| P10-01 | Production frontend build & SPA redirect assets | Clean `dist/` with `_redirects` and `vercel.json` | Built in `4.13s`; `dist/_redirects` verified | Pass | — | — |
+| P10-02 | Production backend (`NODE_ENV=production`) & Vite preview smoke check | `200` on `/api/health`, `/api/products`, and `/` | Verified via `verify-phase10-prod.mjs` | Pass | — | — |
+| P10-03 | Prisma migration status & full backend test suite | Schema in sync; `17/17` tests pass | `1` migration up to date; `17/17` passed | Pass | — | — |
+| P10-04 | Postman collection JSON validation | Valid JSON covering all API groups | Parsed cleanly (`7` endpoint folders) | Pass | — | — |
+| P10-05 | Live cloud deployment (Vercel/Render/Managed Postgres) | Public deployed URL verified | Not executed (no cloud hosting credentials configured) | Blocked | — | Prepared `render.yaml`, `vercel.json`, `_redirects`, and `deployment-guide.md` for deployment |
