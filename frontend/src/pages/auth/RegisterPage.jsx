@@ -2,18 +2,23 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import FormInput from '../../components/ui/FormInput';
 import Button from '../../components/ui/Button';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 
 export default function RegisterPage() {
   const [form, setForm] = useState({ name: '', email: '', password: '', confirmPassword: '' });
   const [errors, setErrors] = useState({});
+  const [apiError, setApiError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const { register } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setApiError('');
     const nextErrors = {};
-    if (!form.name.trim()) nextErrors.name = 'Full name is required.';
+    if (form.name.trim().length < 2) nextErrors.name = 'Full name must be at least 2 characters.';
     if (!form.email.trim()) nextErrors.email = 'Email address is required.';
     if (form.password.length < 8) nextErrors.password = 'Use at least 8 characters.';
     if (form.password !== form.confirmPassword) {
@@ -22,12 +27,20 @@ export default function RegisterPage() {
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
-    showToast({
-      title: 'Registration form validated',
-      description: 'Account creation API will be wired in Phase 5.',
-      variant: 'info',
-    });
-    navigate('/login');
+    setSubmitting(true);
+    try {
+      await register({
+        name: form.name.trim(),
+        email: form.email.trim(),
+        password: form.password,
+      });
+      showToast({ title: 'Account created', description: 'Welcome to ShopSphere.', variant: 'success' });
+      navigate('/', { replace: true });
+    } catch (err) {
+      setApiError(err.message || 'Unable to create account.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -36,6 +49,12 @@ export default function RegisterPage() {
       <p className="mt-1.5 text-xs text-[#71717A]">
         Register for faster checkout and complete order tracking.
       </p>
+
+      {apiError && (
+        <div className="mt-4 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#991B1B]">
+          {apiError}
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-4">
         <FormInput
@@ -85,7 +104,7 @@ export default function RegisterPage() {
           error={errors.confirmPassword}
         />
 
-        <Button type="submit" fullWidth>
+        <Button type="submit" fullWidth loading={submitting}>
           Create account
         </Button>
       </form>

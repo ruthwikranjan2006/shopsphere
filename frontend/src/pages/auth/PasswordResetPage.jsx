@@ -1,34 +1,47 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import FormInput from '../../components/ui/FormInput';
 import Button from '../../components/ui/Button';
+import { requestPasswordReset, resetPasswordWithToken } from '../../services/authService';
 import { useToast } from '../../context/ToastContext';
 
 export default function PasswordResetPage() {
   const [searchParams] = useSearchParams();
-  const token = searchParams.get('token') || '';
+  const tokenFromUrl = searchParams.get('token') || '';
   const [email, setEmail] = useState('');
+  const [token, setToken] = useState(tokenFromUrl);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
+  const [submittedNotice, setSubmittedNotice] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const { showToast } = useToast();
+  const navigate = useNavigate();
 
-  const handleRequestSubmit = (e) => {
+  const handleRequestSubmit = async (e) => {
     e.preventDefault();
+    setError('');
+    setSubmittedNotice('');
     if (!email.trim()) {
       setError('Please enter your account email.');
       return;
     }
-    setError('');
-    showToast({
-      title: 'Reset request ready',
-      description: 'Expiring reset token flow will connect in Phase 5.',
-      variant: 'info',
-    });
+
+    setSubmitting(true);
+    try {
+      const res = await requestPasswordReset(email.trim());
+      setSubmittedNotice(res.message);
+      showToast({ title: 'Reset request submitted', variant: 'success' });
+    } catch (err) {
+      setError(err.message || 'Unable to process reset request.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleResetSubmit = (e) => {
+  const handleResetSubmit = async (e) => {
     e.preventDefault();
+    setError('');
     if (newPassword.length < 8) {
       setError('Password must be at least 8 characters.');
       return;
@@ -37,27 +50,45 @@ export default function PasswordResetPage() {
       setError('Passwords do not match.');
       return;
     }
-    setError('');
-    showToast({
-      title: 'Password update validated',
-      description: 'Reset endpoint will be connected in Phase 5.',
-      variant: 'info',
-    });
+
+    setSubmitting(true);
+    try {
+      await resetPasswordWithToken({ token: token.trim(), newPassword });
+      showToast({ title: 'Password updated', description: 'Please sign in with your new password.', variant: 'success' });
+      navigate('/login');
+    } catch (err) {
+      setError(err.message || 'Unable to reset password.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
     <div>
       <h1 className="text-xl font-semibold tracking-tight text-[#18181B]">
-        {token ? 'Set a new password' : 'Reset password'}
+        {tokenFromUrl ? 'Set a new password' : 'Reset password'}
       </h1>
       <p className="mt-1.5 text-xs leading-5 text-[#71717A]">
-        {token
+        {tokenFromUrl
           ? 'Choose a strong password for your ShopSphere account.'
-          : 'Enter your registered email address and we will issue an expiring reset link.'}
+          : 'Enter your registered email address and we will issue an expiring reset token.'}
       </p>
 
-      {token ? (
+      {submittedNotice && (
+        <div className="mt-4 rounded-md border border-[#BBF7D0] bg-[#F0FDF4] px-3.5 py-2.5 text-xs text-[#15803D]">
+          {submittedNotice}
+        </div>
+      )}
+
+      {tokenFromUrl ? (
         <form onSubmit={handleResetSubmit} noValidate className="mt-6 space-y-4">
+          <FormInput
+            label="Reset token"
+            name="token"
+            required
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+          />
           <FormInput
             label="New password"
             name="newPassword"
@@ -75,7 +106,7 @@ export default function PasswordResetPage() {
             onChange={(e) => setConfirmPassword(e.target.value)}
             error={error}
           />
-          <Button type="submit" fullWidth>
+          <Button type="submit" fullWidth loading={submitting}>
             Update password
           </Button>
         </form>
@@ -91,7 +122,7 @@ export default function PasswordResetPage() {
             onChange={(e) => setEmail(e.target.value)}
             error={error}
           />
-          <Button type="submit" fullWidth>
+          <Button type="submit" fullWidth loading={submitting}>
             Send reset instructions
           </Button>
         </form>

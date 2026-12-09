@@ -1,29 +1,36 @@
-import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Heart, ShoppingBag, Trash2 } from 'lucide-react';
-import { SAMPLE_PRODUCTS } from '../../data/uiFoundationData';
 import { formatCurrency } from '../../utils/format';
 import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
 import EmptyState from '../../components/ui/EmptyState';
+import LoadingSpinner from '../../components/ui/LoadingState';
+import { useAuth } from '../../context/AuthContext';
+import { useWishlist } from '../../context/WishlistContext';
 import { useToast } from '../../context/ToastContext';
 
 export default function WishlistPage() {
   const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
+  const { wishlist, loading, removeItem, moveToCart } = useWishlist();
   const { showToast } = useToast();
-  const [saved, setSaved] = useState([SAMPLE_PRODUCTS[1], SAMPLE_PRODUCTS[3], SAMPLE_PRODUCTS[6]]);
 
-  const removeSaved = (id) => {
-    setSaved((prev) => prev.filter((item) => item.id !== id));
+  const handleMoveToCart = async (entry) => {
+    try {
+      await moveToCart(entry.productId);
+      showToast({ title: `Moved ${entry.product.name} to cart`, variant: 'success' });
+    } catch (err) {
+      showToast({ title: err.message || 'Unable to move item to cart', variant: 'error' });
+    }
   };
 
-  const moveToCart = (item) => {
-    showToast({
-      title: `Moved ${item.name} to cart`,
-      description: 'Cart & wishlist API sync connects in Phase 5.',
-      variant: 'success',
-    });
-    removeSaved(item.id);
+  const handleRemove = async (entry) => {
+    try {
+      await removeItem(entry.productId);
+      showToast({ title: 'Removed from wishlist', variant: 'info' });
+    } catch (err) {
+      showToast({ title: err.message || 'Unable to remove item', variant: 'error' });
+    }
   };
 
   return (
@@ -31,11 +38,23 @@ export default function WishlistPage() {
       <div className="border-b border-[#E4E4E7] pb-6">
         <h1 className="text-2xl font-semibold tracking-tight text-[#18181B]">Wishlist</h1>
         <p className="mt-1.5 text-sm text-[#71717A] tabular-nums">
-          {saved.length} saved {saved.length === 1 ? 'item' : 'items'}
+          {wishlist.items.length} saved {wishlist.items.length === 1 ? 'item' : 'items'}
         </p>
       </div>
 
-      {saved.length === 0 ? (
+      {!isAuthenticated ? (
+        <div className="mt-8">
+          <EmptyState
+            icon={Heart}
+            title="Sign in to view your wishlist"
+            description="Save products while browsing and access them anytime."
+            actionLabel="Sign In"
+            onAction={() => navigate('/login')}
+          />
+        </div>
+      ) : loading ? (
+        <LoadingSpinner label="Loading wishlist..." />
+      ) : wishlist.items.length === 0 ? (
         <div className="mt-8">
           <EmptyState
             icon={Heart}
@@ -47,25 +66,36 @@ export default function WishlistPage() {
         </div>
       ) : (
         <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {saved.map((item) => {
-            const inStock = item.stockQuantity > 0;
-            const unitPrice = item.discountPrice ?? item.price;
+          {wishlist.items.map((entry) => {
+            const p = entry.product;
+            const inStock = p.stockQuantity > 0 && p.status === 'PUBLISHED';
+            const unitPrice = p.discountPrice ?? p.price;
             return (
-              <div key={item.id} className="flex flex-col justify-between rounded-lg border border-[#E4E4E7] bg-white p-4">
+              <div
+                key={entry.id}
+                className="flex flex-col justify-between rounded-lg border border-[#E4E4E7] bg-white p-4"
+              >
                 <div>
                   <Link
-                    to={`/products/${item.id}`}
+                    to={`/products/${p.id}`}
                     className="block aspect-[4/5] overflow-hidden rounded-md border border-[#E4E4E7] bg-[#F4F4F5]"
                   >
-                    <img src={item.image} alt={item.name} className="h-full w-full object-cover" />
+                    <img
+                      src={p.imageUrl || '/images/products/ceramic-vessel.svg'}
+                      alt={p.name}
+                      className="h-full w-full object-cover"
+                    />
                   </Link>
                   <div className="mt-4 flex items-start justify-between gap-2">
                     <div>
                       <p className="text-[11px] uppercase tracking-wider text-[#71717A]">
-                        {item.category}
+                        {p.category?.name}
                       </p>
-                      <Link to={`/products/${item.id}`} className="mt-0.5 block text-sm font-semibold text-[#18181B] hover:underline">
-                        {item.name}
+                      <Link
+                        to={`/products/${p.id}`}
+                        className="mt-0.5 block text-sm font-semibold text-[#18181B] hover:underline"
+                      >
+                        {p.name}
                       </Link>
                     </div>
                     <span className="text-sm font-semibold text-[#18181B] tabular-nums">
@@ -74,7 +104,7 @@ export default function WishlistPage() {
                   </div>
                   <div className="mt-2">
                     <Badge tone={inStock ? 'success' : 'danger'}>
-                      {inStock ? 'In stock' : 'Out of stock'}
+                      {inStock ? 'In stock' : 'Unavailable'}
                     </Badge>
                   </div>
                 </div>
@@ -84,7 +114,7 @@ export default function WishlistPage() {
                     fullWidth
                     size="sm"
                     disabled={!inStock}
-                    onClick={() => moveToCart(item)}
+                    onClick={() => handleMoveToCart(entry)}
                   >
                     <ShoppingBag className="h-3.5 w-3.5" />
                     Move to Cart
@@ -92,8 +122,8 @@ export default function WishlistPage() {
                   <Button
                     variant="secondary"
                     size="sm"
-                    aria-label={`Remove ${item.name} from wishlist`}
-                    onClick={() => removeSaved(item.id)}
+                    aria-label={`Remove ${p.name} from wishlist`}
+                    onClick={() => handleRemove(entry)}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>

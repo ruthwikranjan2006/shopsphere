@@ -1,10 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { SlidersHorizontal, X } from 'lucide-react';
-import { SAMPLE_CATEGORIES, SAMPLE_PRODUCTS } from '../../data/uiFoundationData';
+import { fetchCategories, fetchProducts } from '../../services/catalogService';
 import FilterPanel from '../../components/common/FilterPanel';
 import ProductGrid from '../../components/common/ProductGrid';
 import Pagination from '../../components/ui/Pagination';
 import Button from '../../components/ui/Button';
+import ErrorState from '../../components/ui/ErrorState';
+import { useAuth } from '../../context/AuthContext';
+import { useWishlist } from '../../context/WishlistContext';
 import { useToast } from '../../context/ToastContext';
 
 const DEFAULT_FILTERS = {
@@ -16,39 +20,72 @@ const DEFAULT_FILTERS = {
 };
 
 export default function ProductListPage() {
-  const [filters, setFilters] = useState(DEFAULT_FILTERS);
+  const [searchParams] = useSearchParams();
+  const initialSort = searchParams.get('sort') || 'featured';
+  const [filters, setFilters] = useState({ ...DEFAULT_FILTERS, sortBy: initialSort });
   const [currentPage, setCurrentPage] = useState(1);
+  const [categories, setCategories] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [pagination, setPagination] = useState({ total: 0, page: 1, totalPages: 1 });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+
+  const { isAuthenticated } = useAuth();
+  const { isWishlisted, toggleWishlist } = useWishlist();
   const { showToast } = useToast();
+  const navigate = useNavigate();
 
-  const filteredProducts = useMemo(() => {
-    const items = SAMPLE_PRODUCTS.filter((item) => {
-      const effectivePrice = item.discountPrice ?? item.price;
-      if (filters.category !== 'all' && item.categorySlug !== filters.category) return false;
-      if (filters.minPrice !== '' && effectivePrice < Number(filters.minPrice)) return false;
-      if (filters.maxPrice !== '' && effectivePrice > Number(filters.maxPrice)) return false;
-      if (filters.inStockOnly && item.stockQuantity <= 0) return false;
-      return true;
-    });
+  useEffect(() => {
+    fetchCategories().then(setCategories).catch(() => {});
+  }, []);
 
-    return [...items].sort((a, b) => {
-      const pa = a.discountPrice ?? a.price;
-      const pb = b.discountPrice ?? b.price;
-      if (filters.sortBy === 'price-asc') return pa - pb;
-      if (filters.sortBy === 'price-desc') return pb - pa;
-      if (filters.sortBy === 'rating') return b.rating - a.rating;
-      if (filters.sortBy === 'newest') return Number(b.isNew) - Number(a.isNew);
-      return Number(b.featured) - Number(a.featured);
-    });
-  }, [filters]);
+  const loadProducts = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const data = await fetchProducts({
+        category: filters.category,
+        minPrice: filters.minPrice,
+        maxPrice: filters.maxPrice,
+        inStock: filters.inStockOnly ? 'true' : undefined,
+        sort: filters.sortBy,
+        page: currentPage,
+        limit: 9,
+      });
+      setProducts(data.products);
+      setPagination(data.pagination);
+    } catch (err) {
+      setError(err.message || 'Unable to load products.');
+    } finally {
+      setLoading(false);
+    }
+  }, [filters, currentPage]);
 
-  const pageSize = 6;
-  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize));
-  const pagedProducts = filteredProducts.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  useEffect(() => {
+    loadProducts();
+  }, [loadProducts]);
 
   const handleFilterChange = (next) => {
     setFilters(next);
     setCurrentPage(1);
+  };
+
+  const handleWishlistToggle = async (product) => {
+    if (!isAuthenticated) {
+      showToast({ title: 'Sign in to save items to your wishlist', variant: 'info' });
+      navigate('/login');
+      return;
+    }
+    try {
+      const added = await toggleWishlist(product.id);
+      showToast({
+        title: added ? `Saved ${product.name}` : `Removed ${product.name} from wishlist`,
+        variant: 'success',
+      });
+    } catch (err) {
+      showToast({ title: err.message || 'Could not update wishlist', variant: 'error' });
+    }
   };
 
   return (
@@ -57,7 +94,7 @@ export default function ProductListPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-[#18181B]">All Products</h1>
           <p className="mt-1.5 text-sm text-[#71717A] tabular-nums">
-            Showing {filteredProducts.length} items across our curated catalog.
+            Showing {pagination.total} items across our curated catalog.
           </p>
         </div>
 
@@ -75,7 +112,7 @@ export default function ProductListPage() {
       <div className="mt-8 grid gap-10 lg:grid-cols-[240px_1fr]">
         <div className="hidden lg:block">
           <FilterPanel
-            categories={SAMPLE_CATEGORIES}
+            categories={categories}
             filters={filters}
             onChange={handleFilterChange}
             onReset={() => handleFilterChange(DEFAULT_FILTERS)}
@@ -83,19 +120,25 @@ export default function ProductListPage() {
         </div>
 
         <div className="space-y-8">
-          <ProductGrid
-            columns={3}
-            products={pagedProducts}
-            onClearFilters={() => handleFilterChange(DEFAULT_FILTERS)}
-            onWishlistToggle={(p) =>
-              showToast({ title: `${p.name}`, description: 'Wishlist API connects in Phase 5.' })
-            }
-          />
-          <Pagination
-            currentPage={currentPage}
-            totalPages={totalPages}
-            onPageChange={setCurrentPage}
-          />
+          {error ? (
+            <ErrorState description={error} onRetry={loadProducts} />
+          ) : (
+            <>
+              <ProductGrid
+                columns={3}
+                products={products}
+                loading={loading}
+                onClearFilters={() => handleFilterChange(DEFAULT_FILTERS)}
+                isWishlisted={isWishlisted}
+                onWishlistToggle={handleWishlistToggle}
+              />
+              <Pagination
+                currentPage={pagination.page}
+                totalPages={pagination.totalPages}
+                onPageChange={setCurrentPage}
+              />
+            </>
+          )}
         </div>
       </div>
 
@@ -115,7 +158,7 @@ export default function ProductListPage() {
               </button>
             </div>
             <FilterPanel
-              categories={SAMPLE_CATEGORIES}
+              categories={categories}
               filters={filters}
               onChange={handleFilterChange}
               onReset={() => handleFilterChange(DEFAULT_FILTERS)}

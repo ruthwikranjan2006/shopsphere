@@ -9,6 +9,7 @@ export default function ProductGrid({
   emptyTitle = 'No products match your filters',
   emptyDescription = 'Try adjusting your category, price range, or search terms.',
   onClearFilters,
+  isWishlisted,
   onWishlistToggle,
 }) {
   const gridColsClass =
@@ -43,6 +44,7 @@ export default function ProductGrid({
         <ProductCard
           key={product.id}
           product={product}
+          isWishlisted={isWishlisted ? isWishlisted(product.id) : false}
           onWishlistToggle={onWishlistToggle}
         />
       ))}

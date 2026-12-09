@@ -1,11 +1,18 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { MapPin, Plus } from 'lucide-react';
 import AccountLayout from '../../layouts/AccountLayout';
-import { SAMPLE_ADDRESSES } from '../../data/uiFoundationData';
+import {
+  createAddress,
+  deleteAddress,
+  fetchAddresses,
+  updateAddress,
+} from '../../services/accountService';
 import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
 import Modal from '../../components/ui/Modal';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import LoadingSpinner from '../../components/ui/LoadingState';
+import EmptyState from '../../components/ui/EmptyState';
 import FormInput, { CheckboxInput, SelectInput } from '../../components/ui/FormInput';
 import { useToast } from '../../context/ToastContext';
 
@@ -17,17 +24,35 @@ const EMPTY_FORM = {
   state: '',
   postalCode: '',
   country: 'United States',
-  addressType: 'Home',
+  addressType: 'HOME',
   isDefault: false,
 };
 
 export default function AddressesPage() {
-  const [addresses, setAddresses] = useState(SAMPLE_ADDRESSES);
+  const [addresses, setAddresses] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const { showToast } = useToast();
+
+  const loadAddresses = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await fetchAddresses();
+      setAddresses(data);
+    } catch (err) {
+      showToast({ title: err.message || 'Unable to load addresses', variant: 'error' });
+    } finally {
+      setLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    loadAddresses();
+  }, [loadAddresses]);
 
   const openCreate = () => {
     setEditingId(null);
@@ -37,27 +62,50 @@ export default function AddressesPage() {
 
   const openEdit = (addr) => {
     setEditingId(addr.id);
-    setForm(addr);
+    setForm({
+      fullName: addr.fullName,
+      phone: addr.phone,
+      addressLine: addr.addressLine,
+      city: addr.city,
+      state: addr.state,
+      postalCode: addr.postalCode,
+      country: addr.country,
+      addressType: addr.addressType,
+      isDefault: addr.isDefault,
+    });
     setModalOpen(true);
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
-    if (editingId) {
-      setAddresses((prev) => prev.map((a) => (a.id === editingId ? { ...form, id: editingId } : a)));
-      showToast({ title: 'Address preview updated', variant: 'info' });
-    } else {
-      setAddresses((prev) => [...prev, { ...form, id: `addr-${Date.now()}` }]);
-      showToast({ title: 'Address preview added', variant: 'info' });
+    setSaving(true);
+    try {
+      if (editingId) {
+        await updateAddress(editingId, form);
+        showToast({ title: 'Address updated', variant: 'success' });
+      } else {
+        await createAddress(form);
+        showToast({ title: 'Address saved', variant: 'success' });
+      }
+      setModalOpen(false);
+      await loadAddresses();
+    } catch (err) {
+      showToast({ title: err.message || 'Unable to save address', variant: 'error' });
+    } finally {
+      setSaving(false);
     }
-    setModalOpen(false);
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!deleteTarget) return;
-    setAddresses((prev) => prev.filter((a) => a.id !== deleteTarget.id));
-    setDeleteTarget(null);
-    showToast({ title: 'Address removed from preview', variant: 'info' });
+    try {
+      await deleteAddress(deleteTarget.id);
+      setDeleteTarget(null);
+      showToast({ title: 'Address removed', variant: 'success' });
+      await loadAddresses();
+    } catch (err) {
+      showToast({ title: err.message || 'Unable to remove address', variant: 'error' });
+    }
   };
 
   return (
@@ -72,49 +120,64 @@ export default function AddressesPage() {
         </Button>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        {addresses.map((addr) => (
-          <div key={addr.id} className="flex flex-col justify-between rounded-lg border border-[#E4E4E7] bg-white p-5">
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <MapPin className="h-4 w-4 text-[#71717A]" />
-                  <span className="text-sm font-semibold text-[#18181B]">{addr.fullName}</span>
+      {loading ? (
+        <LoadingSpinner label="Loading saved addresses..." />
+      ) : addresses.length === 0 ? (
+        <EmptyState
+          icon={MapPin}
+          title="No saved addresses"
+          description="Add a delivery address so you can complete checkout quickly."
+          actionLabel="Add Address"
+          onAction={openCreate}
+        />
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {addresses.map((addr) => (
+            <div
+              key={addr.id}
+              className="flex flex-col justify-between rounded-lg border border-[#E4E4E7] bg-white p-5"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <MapPin className="h-4 w-4 text-[#71717A]" />
+                    <span className="text-sm font-semibold text-[#18181B]">{addr.fullName}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Badge>{addr.addressType}</Badge>
+                    {addr.isDefault && <Badge tone="accent">Default</Badge>}
+                  </div>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <Badge>{addr.addressType}</Badge>
-                  {addr.isDefault && <Badge tone="accent">Default</Badge>}
+                <div className="mt-3 space-y-0.5 text-xs leading-5 text-[#52525B]">
+                  <p>{addr.addressLine}</p>
+                  <p>
+                    {addr.city}, {addr.state} {addr.postalCode}
+                  </p>
+                  <p>{addr.country}</p>
+                  <p className="pt-1 text-[#71717A]">{addr.phone}</p>
                 </div>
               </div>
-              <div className="mt-3 space-y-0.5 text-xs leading-5 text-[#52525B]">
-                <p>{addr.addressLine}</p>
-                <p>
-                  {addr.city}, {addr.state} {addr.postalCode}
-                </p>
-                <p>{addr.country}</p>
-                <p className="pt-1 text-[#71717A]">{addr.phone}</p>
-              </div>
-            </div>
 
-            <div className="mt-5 flex items-center gap-3 border-t border-[#E4E4E7] pt-3">
-              <button
-                type="button"
-                onClick={() => openEdit(addr)}
-                className="text-xs font-medium text-[#18181B] hover:underline"
-              >
-                Edit
-              </button>
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(addr)}
-                className="text-xs font-medium text-[#B91C1C] hover:underline"
-              >
-                Delete
-              </button>
+              <div className="mt-5 flex items-center gap-3 border-t border-[#E4E4E7] pt-3">
+                <button
+                  type="button"
+                  onClick={() => openEdit(addr)}
+                  className="text-xs font-medium text-[#18181B] hover:underline"
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget(addr)}
+                  className="text-xs font-medium text-[#B91C1C] hover:underline"
+                >
+                  Delete
+                </button>
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
 
       <Modal
         isOpen={modalOpen}
@@ -182,9 +245,9 @@ export default function AddressesPage() {
               value={form.addressType}
               onChange={(e) => setForm({ ...form, addressType: e.target.value })}
               options={[
-                { value: 'Home', label: 'Home' },
-                { value: 'Work', label: 'Work' },
-                { value: 'Other', label: 'Other' },
+                { value: 'HOME', label: 'Home' },
+                { value: 'WORK', label: 'Work' },
+                { value: 'OTHER', label: 'Other' },
               ]}
             />
           </div>
@@ -198,7 +261,7 @@ export default function AddressesPage() {
             <Button variant="secondary" size="sm" onClick={() => setModalOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" size="sm">
+            <Button type="submit" size="sm" loading={saving}>
               Save Address
             </Button>
           </div>

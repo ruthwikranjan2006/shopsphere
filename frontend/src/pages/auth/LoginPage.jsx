@@ -1,29 +1,41 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import FormInput from '../../components/ui/FormInput';
 import Button from '../../components/ui/Button';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 
 export default function LoginPage() {
   const [form, setForm] = useState({ email: '', password: '' });
   const [errors, setErrors] = useState({});
+  const [apiError, setApiError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const { login } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setApiError('');
     const nextErrors = {};
     if (!form.email.trim()) nextErrors.email = 'Email address is required.';
     if (!form.password) nextErrors.password = 'Password is required.';
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
-    showToast({
-      title: 'UI foundation validated',
-      description: 'Authentication API will be wired in Phase 5.',
-      variant: 'info',
-    });
-    navigate('/account/profile');
+    setSubmitting(true);
+    try {
+      const user = await login({ email: form.email.trim(), password: form.password });
+      showToast({ title: `Welcome back, ${user.name}`, variant: 'success' });
+      const redirectTo =
+        location.state?.from?.pathname || (user.role === 'ADMIN' ? '/admin' : '/');
+      navigate(redirectTo, { replace: true });
+    } catch (err) {
+      setApiError(err.message || 'Unable to sign in.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -32,6 +44,12 @@ export default function LoginPage() {
       <p className="mt-1.5 text-xs text-[#71717A]">
         Access your ShopSphere orders, saved addresses, and wishlist.
       </p>
+
+      {apiError && (
+        <div className="mt-4 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#991B1B]">
+          {apiError}
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-4">
         <FormInput
@@ -68,7 +86,7 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <Button type="submit" fullWidth>
+        <Button type="submit" fullWidth loading={submitting}>
           Sign in
         </Button>
       </form>

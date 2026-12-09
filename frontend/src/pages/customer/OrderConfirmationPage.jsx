@@ -1,13 +1,41 @@
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { CheckCircle2 } from 'lucide-react';
-import { SAMPLE_ORDERS } from '../../data/uiFoundationData';
+import { fetchOrderDetail } from '../../services/orderService';
 import { formatCurrency, formatDate } from '../../utils/format';
 import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
+import LoadingSpinner from '../../components/ui/LoadingState';
+import ErrorState from '../../components/ui/ErrorState';
 
 export default function OrderConfirmationPage() {
   const { orderNumber } = useParams();
-  const order = SAMPLE_ORDERS.find((o) => o.orderNumber === orderNumber) || SAMPLE_ORDERS[0];
+  const [order, setOrder] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    fetchOrderDetail(orderNumber)
+      .then(setOrder)
+      .catch((err) => setError(err.message || 'Unable to load order confirmation.'))
+      .finally(() => setLoading(false));
+  }, [orderNumber]);
+
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6 lg:px-8">
+        <LoadingSpinner label="Loading order confirmation..." />
+      </div>
+    );
+  }
+
+  if (error || !order) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6 lg:px-8">
+        <ErrorState title="Order not found" description={error} />
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6 lg:px-8">
@@ -19,7 +47,7 @@ export default function OrderConfirmationPage() {
               Order Confirmed
             </p>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#18181B]">
-              Thank you, {order.customerName}
+              Thank you, {order.shippingFullName}
             </h1>
             <p className="mt-1.5 text-sm text-[#52525B]">
               Order <span className="font-mono font-medium text-[#18181B]">{order.orderNumber}</span>{' '}
@@ -33,12 +61,12 @@ export default function OrderConfirmationPage() {
             <p className="font-semibold uppercase tracking-wider text-[#71717A]">
               Delivery Address
             </p>
-            <p className="mt-2 font-medium text-[#18181B]">{order.address.fullName}</p>
-            <p className="mt-0.5 text-[#52525B]">{order.address.addressLine}</p>
+            <p className="mt-2 font-medium text-[#18181B]">{order.shippingFullName}</p>
+            <p className="mt-0.5 text-[#52525B]">{order.shippingAddressLine}</p>
             <p className="text-[#52525B]">
-              {order.address.city}, {order.address.state} {order.address.postalCode}
+              {order.shippingCity}, {order.shippingState} {order.shippingPostalCode}
             </p>
-            <p className="mt-1 text-[#71717A]">{order.address.phone}</p>
+            <p className="mt-1 text-[#71717A]">{order.shippingPhone}</p>
           </div>
 
           <div>
@@ -49,7 +77,9 @@ export default function OrderConfirmationPage() {
               <Badge tone="warning">Order: {order.orderStatus}</Badge>
               <Badge tone="neutral">Payment: {order.paymentStatus}</Badge>
             </div>
-            <p className="mt-2 text-[#52525B]">{order.paymentMethod}</p>
+            <p className="mt-2 text-[#52525B]">
+              {order.payment?.paymentMethod || 'CASH_ON_DELIVERY'}
+            </p>
           </div>
         </div>
 
@@ -57,7 +87,7 @@ export default function OrderConfirmationPage() {
           {order.items.map((item) => (
             <li key={item.id} className="flex items-center justify-between py-3 text-sm">
               <div>
-                <p className="font-medium text-[#18181B]">{item.name}</p>
+                <p className="font-medium text-[#18181B]">{item.productName}</p>
                 <p className="text-xs text-[#71717A]">
                   SKU: {item.sku} &bull; Qty: {item.quantity}
                 </p>

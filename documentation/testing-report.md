@@ -43,3 +43,11 @@ Testing entries are logged incrementally as each phase is implemented and verifi
 | P4-05 | Categories & Products CRUD, draft visibility (`404`), and FK restrict (`409`) | Passed | Verified draft hiding and category deletion protection |
 | P4-06 | Cart, Wishlist move-to-cart, Coupons, COD Checkout, Review moderation & Order cancellation | Passed | Verified atomic stock decrement/restore, snapshots, and duplicate cancel protection |
 | P4-07 | Admin inventory adjustment, notifications, dashboard overview & CSV export | Passed | Verified negative stock rejection (`400`) and `text/csv` export (`200`) |
+
+## Phase 5 — Customer-Facing Frontend Development
+
+| Test ID | Scenario | Status | Notes |
+| --- | --- | --- | --- |
+| P5-01 | Frontend Vite production build (`npm run build`) | Passed | Built `1725` modules into `dist/` in `4.90s` with `0` errors |
+| P5-02 | Customer & Auth SSR render with `AuthProvider`, `CartProvider`, `WishlistProvider` | Passed | `11/11` public/auth routes rendered cleanly |
+| P5-03 | Live Vite proxy -> Express -> PostgreSQL customer end-to-end API flow | Passed | Verified catalog, registration, address, cart, checkout preview, COD order, and cancellation |

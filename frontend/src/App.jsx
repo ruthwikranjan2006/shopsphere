@@ -1,7 +1,11 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { AppProvider } from './context/AppContext';
+import { AuthProvider } from './context/AuthContext';
+import { CartProvider } from './context/CartContext';
+import { WishlistProvider } from './context/WishlistContext';
 import { ToastProvider } from './context/ToastContext';
 import ToastViewport from './components/ui/ToastViewport';
+import { AdminRoute, ProtectedRoute } from './components/ProtectedRoute';
 
 import CustomerLayout from './layouts/CustomerLayout';
 import AuthLayout from './layouts/AuthLayout';
@@ -42,53 +46,68 @@ export default function App() {
   return (
     <AppProvider>
       <ToastProvider>
-        <BrowserRouter>
-          <Routes>
-            {/* Customer Storefront */}
-            <Route element={<CustomerLayout />}>
-              <Route path="/" element={<HomePage />} />
-              <Route path="/products" element={<ProductListPage />} />
-              <Route path="/products/:id" element={<ProductDetailPage />} />
-              <Route path="/categories" element={<CategoryPage />} />
-              <Route path="/categories/:slug" element={<CategoryPage />} />
-              <Route path="/search" element={<SearchResultsPage />} />
-              <Route path="/cart" element={<CartPage />} />
-              <Route path="/wishlist" element={<WishlistPage />} />
-              <Route path="/checkout" element={<CheckoutPage />} />
-              <Route path="/orders/:orderNumber/confirmation" element={<OrderConfirmationPage />} />
-              <Route path="/account/profile" element={<ProfilePage />} />
-              <Route path="/account/addresses" element={<AddressesPage />} />
-              <Route path="/account/orders" element={<OrderHistoryPage />} />
-              <Route path="/account/orders/:id" element={<OrderDetailPage />} />
-              <Route path="*" element={<NotFoundPage />} />
-            </Route>
+        <AuthProvider>
+          <CartProvider>
+            <WishlistProvider>
+              <BrowserRouter>
+                <Routes>
+                  {/* Customer Storefront */}
+                  <Route element={<CustomerLayout />}>
+                    <Route path="/" element={<HomePage />} />
+                    <Route path="/products" element={<ProductListPage />} />
+                    <Route path="/products/:id" element={<ProductDetailPage />} />
+                    <Route path="/categories" element={<CategoryPage />} />
+                    <Route path="/categories/:slug" element={<CategoryPage />} />
+                    <Route path="/search" element={<SearchResultsPage />} />
+                    <Route path="/cart" element={<CartPage />} />
+                    <Route path="/wishlist" element={<WishlistPage />} />
 
-            {/* Authentication */}
-            <Route element={<AuthLayout />}>
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/register" element={<RegisterPage />} />
-              <Route path="/forgot-password" element={<PasswordResetPage />} />
-              <Route path="/reset-password" element={<PasswordResetPage />} />
-            </Route>
+                    <Route element={<ProtectedRoute />}>
+                      <Route path="/checkout" element={<CheckoutPage />} />
+                      <Route
+                        path="/orders/:orderNumber/confirmation"
+                        element={<OrderConfirmationPage />}
+                      />
+                      <Route path="/account/profile" element={<ProfilePage />} />
+                      <Route path="/account/addresses" element={<AddressesPage />} />
+                      <Route path="/account/orders" element={<OrderHistoryPage />} />
+                      <Route path="/account/orders/:id" element={<OrderDetailPage />} />
+                    </Route>
 
-            {/* Administrator Dashboard */}
-            <Route path="/admin" element={<AdminLayout />}>
-              <Route index element={<AdminDashboardPage />} />
-              <Route path="products" element={<AdminProductsPage />} />
-              <Route path="products/new" element={<AdminProductFormPage />} />
-              <Route path="products/:id/edit" element={<AdminProductFormPage />} />
-              <Route path="categories" element={<AdminCategoriesPage />} />
-              <Route path="inventory" element={<AdminInventoryPage />} />
-              <Route path="orders" element={<AdminOrdersPage />} />
-              <Route path="customers" element={<AdminCustomersPage />} />
-              <Route path="coupons" element={<AdminCouponsPage />} />
-              <Route path="reviews" element={<AdminReviewsPage />} />
-              <Route path="notifications" element={<AdminNotificationsPage />} />
-              <Route path="reports" element={<AdminReportsPage />} />
-            </Route>
-          </Routes>
-          <ToastViewport />
-        </BrowserRouter>
+                    <Route path="*" element={<NotFoundPage />} />
+                  </Route>
+
+                  {/* Authentication */}
+                  <Route element={<AuthLayout />}>
+                    <Route path="/login" element={<LoginPage />} />
+                    <Route path="/register" element={<RegisterPage />} />
+                    <Route path="/forgot-password" element={<PasswordResetPage />} />
+                    <Route path="/reset-password" element={<PasswordResetPage />} />
+                  </Route>
+
+                  {/* Administrator Dashboard (Protected in Phase 5, API-wired in Phase 6) */}
+                  <Route element={<AdminRoute />}>
+                    <Route path="/admin" element={<AdminLayout />}>
+                      <Route index element={<AdminDashboardPage />} />
+                      <Route path="products" element={<AdminProductsPage />} />
+                      <Route path="products/new" element={<AdminProductFormPage />} />
+                      <Route path="products/:id/edit" element={<AdminProductFormPage />} />
+                      <Route path="categories" element={<AdminCategoriesPage />} />
+                      <Route path="inventory" element={<AdminInventoryPage />} />
+                      <Route path="orders" element={<AdminOrdersPage />} />
+                      <Route path="customers" element={<AdminCustomersPage />} />
+                      <Route path="coupons" element={<AdminCouponsPage />} />
+                      <Route path="reviews" element={<AdminReviewsPage />} />
+                      <Route path="notifications" element={<AdminNotificationsPage />} />
+                      <Route path="reports" element={<AdminReportsPage />} />
+                    </Route>
+                  </Route>
+                </Routes>
+                <ToastViewport />
+              </BrowserRouter>
+            </WishlistProvider>
+          </CartProvider>
+        </AuthProvider>
       </ToastProvider>
     </AppProvider>
   );

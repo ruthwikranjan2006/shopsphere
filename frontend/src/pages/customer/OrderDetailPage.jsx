@@ -1,37 +1,79 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import AccountLayout from '../../layouts/AccountLayout';
-import { SAMPLE_ORDERS } from '../../data/uiFoundationData';
+import { cancelOrder, fetchOrderDetail } from '../../services/orderService';
 import { formatCurrency, formatDate } from '../../utils/format';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import LoadingSpinner from '../../components/ui/LoadingState';
+import ErrorState from '../../components/ui/ErrorState';
 import { useToast } from '../../context/ToastContext';
 
 export default function OrderDetailPage() {
   const { id } = useParams();
-  const baseOrder = SAMPLE_ORDERS.find((o) => o.id === id) || SAMPLE_ORDERS[0];
-  const [orderStatus, setOrderStatus] = useState(baseOrder.orderStatus);
+  const [order, setOrder] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const { showToast } = useToast();
 
-  const canCancel = orderStatus === 'Pending' || orderStatus === 'Confirmed';
+  const loadOrder = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const data = await fetchOrderDetail(id);
+      setOrder(data);
+    } catch (err) {
+      setError(err.message || 'Unable to load order.');
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
 
-  const handleCancelOrder = () => {
-    setOrderStatus('Cancelled');
-    setConfirmCancel(false);
-    showToast({
-      title: 'Cancellation preview triggered',
-      description: 'Inventory restoration runs via transaction in Phase 7.',
-      variant: 'info',
-    });
+  useEffect(() => {
+    loadOrder();
+  }, [loadOrder]);
+
+  const handleCancelOrder = async () => {
+    if (!order) return;
+    setCancelling(true);
+    try {
+      const updated = await cancelOrder(order.id);
+      setOrder(updated);
+      setConfirmCancel(false);
+      showToast({ title: `Order ${order.orderNumber} cancelled`, variant: 'success' });
+    } catch (err) {
+      showToast({ title: err.message || 'Unable to cancel order', variant: 'error' });
+    } finally {
+      setCancelling(false);
+    }
   };
+
+  if (loading) {
+    return (
+      <AccountLayout title="Order Details">
+        <LoadingSpinner label="Loading order details..." />
+      </AccountLayout>
+    );
+  }
+
+  if (error || !order) {
+    return (
+      <AccountLayout title="Order Details">
+        <ErrorState description={error} onRetry={loadOrder} />
+      </AccountLayout>
+    );
+  }
+
+  const canCancel = order.orderStatus === 'PENDING' || order.orderStatus === 'CONFIRMED';
 
   return (
     <AccountLayout
-      title={`Order ${baseOrder.orderNumber}`}
-      description={`Placed on ${formatDate(baseOrder.createdAt)}`}
+      title={`Order ${order.orderNumber}`}
+      description={`Placed on ${formatDate(order.createdAt)}`}
     >
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -54,40 +96,42 @@ export default function OrderDetailPage() {
           <div className="rounded-lg border border-[#E4E4E7] bg-white p-5 text-xs leading-5">
             <p className="font-semibold uppercase tracking-wider text-[#71717A]">Status</p>
             <div className="mt-3 flex flex-wrap gap-2">
-              <Badge tone={orderStatus === 'Cancelled' ? 'danger' : 'accent'}>
-                Order: {orderStatus}
+              <Badge tone={order.orderStatus === 'CANCELLED' ? 'danger' : 'accent'}>
+                Order: {order.orderStatus}
               </Badge>
-              <Badge>{`Payment: ${baseOrder.paymentStatus}`}</Badge>
+              <Badge>{`Payment: ${order.paymentStatus}`}</Badge>
             </div>
-            <p className="mt-3 text-[#52525B]">Method: {baseOrder.paymentMethod}</p>
+            <p className="mt-3 text-[#52525B]">
+              Method: {order.payment?.paymentMethod || 'CASH_ON_DELIVERY'}
+            </p>
           </div>
 
           <div className="rounded-lg border border-[#E4E4E7] bg-white p-5 text-xs leading-5">
             <p className="font-semibold uppercase tracking-wider text-[#71717A]">
               Shipping Snapshot
             </p>
-            <p className="mt-2 font-semibold text-[#18181B]">{baseOrder.address.fullName}</p>
-            <p className="text-[#52525B]">{baseOrder.address.addressLine}</p>
+            <p className="mt-2 font-semibold text-[#18181B]">{order.shippingFullName}</p>
+            <p className="text-[#52525B]">{order.shippingAddressLine}</p>
             <p className="text-[#52525B]">
-              {baseOrder.address.city}, {baseOrder.address.state} {baseOrder.address.postalCode}
+              {order.shippingCity}, {order.shippingState} {order.shippingPostalCode}
             </p>
-            <p className="mt-1 text-[#71717A]">{baseOrder.address.phone}</p>
+            <p className="mt-1 text-[#71717A]">{order.shippingPhone}</p>
           </div>
         </div>
 
         <div className="rounded-lg border border-[#E4E4E7] bg-white p-6">
           <h2 className="text-sm font-semibold text-[#18181B]">Purchased Items</h2>
           <ul className="mt-4 divide-y divide-[#E4E4E7]">
-            {baseOrder.items.map((item) => (
+            {order.items.map((item) => (
               <li key={item.id} className="flex items-center justify-between gap-4 py-3.5 text-sm">
                 <div className="flex items-center gap-3">
                   <img
-                    src={item.image}
-                    alt={item.name}
+                    src={item.product?.images?.[0]?.imageUrl || '/images/products/ceramic-vessel.svg'}
+                    alt={item.productName}
                     className="h-14 w-11 rounded border border-[#E4E4E7] bg-[#F4F4F5] object-cover"
                   />
                   <div>
-                    <p className="font-medium text-[#18181B]">{item.name}</p>
+                    <p className="font-medium text-[#18181B]">{item.productName}</p>
                     <p className="text-xs text-[#71717A]">
                       SKU: {item.sku} &bull; {formatCurrency(item.unitPrice)} × {item.quantity}
                     </p>
@@ -103,19 +147,19 @@ export default function OrderDetailPage() {
           <dl className="mt-4 space-y-2 border-t border-[#E4E4E7] pt-4 text-sm">
             <div className="flex justify-between">
               <dt className="text-[#52525B]">Subtotal</dt>
-              <dd className="tabular-nums">{formatCurrency(baseOrder.subtotal)}</dd>
+              <dd className="tabular-nums">{formatCurrency(order.subtotal)}</dd>
             </div>
             <div className="flex justify-between">
               <dt className="text-[#52525B]">Discount</dt>
-              <dd className="tabular-nums">-{formatCurrency(baseOrder.discount)}</dd>
+              <dd className="tabular-nums">-{formatCurrency(order.discount)}</dd>
             </div>
             <div className="flex justify-between">
               <dt className="text-[#52525B]">Shipping</dt>
-              <dd className="tabular-nums">{formatCurrency(baseOrder.shippingCost)}</dd>
+              <dd className="tabular-nums">{formatCurrency(order.shippingCost)}</dd>
             </div>
             <div className="flex justify-between border-t border-[#E4E4E7] pt-2 font-semibold">
               <dt>Total</dt>
-              <dd className="tabular-nums">{formatCurrency(baseOrder.total)}</dd>
+              <dd className="tabular-nums">{formatCurrency(order.total)}</dd>
             </div>
           </dl>
         </div>
@@ -125,8 +169,9 @@ export default function OrderDetailPage() {
         isOpen={confirmCancel}
         onClose={() => setConfirmCancel(false)}
         onConfirm={handleCancelOrder}
+        loading={cancelling}
         title="Cancel order"
-        message={`Are you sure you want to cancel order ${baseOrder.orderNumber}?`}
+        message={`Are you sure you want to cancel order ${order.orderNumber}? Reserved stock will be restored.`}
         confirmLabel="Cancel Order"
       />
     </AccountLayout>

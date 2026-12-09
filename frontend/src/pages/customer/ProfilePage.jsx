@@ -1,46 +1,78 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import AccountLayout from '../../layouts/AccountLayout';
 import FormInput from '../../components/ui/FormInput';
 import Button from '../../components/ui/Button';
+import LoadingSpinner from '../../components/ui/LoadingState';
+import { useAuth } from '../../context/AuthContext';
+import { changeMyPassword, fetchMyProfile, updateMyProfile } from '../../services/accountService';
 import { useToast } from '../../context/ToastContext';
 
 export default function ProfilePage() {
-  const [profile, setProfile] = useState({
-    name: 'Aarav Mehta',
-    email: 'aarav.mehta@example.com',
-  });
+  const { setUser } = useAuth();
+  const { showToast } = useToast();
+
+  const [profile, setProfile] = useState({ name: '', email: '' });
+  const [loading, setLoading] = useState(true);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
   const [passwords, setPasswords] = useState({
     currentPassword: '',
     newPassword: '',
     confirmPassword: '',
   });
-  const { showToast } = useToast();
 
-  const handleProfileSave = (e) => {
+  useEffect(() => {
+    fetchMyProfile()
+      .then((u) => setProfile({ name: u.name, email: u.email }))
+      .catch((err) => showToast({ title: err.message || 'Unable to load profile', variant: 'error' }))
+      .finally(() => setLoading(false));
+  }, [showToast]);
+
+  const handleProfileSave = async (e) => {
     e.preventDefault();
-    showToast({
-      title: 'Profile form validated',
-      description: 'Profile updates will persist via /api/users in Phase 5.',
-      variant: 'info',
-    });
+    setSavingProfile(true);
+    try {
+      const updated = await updateMyProfile({
+        name: profile.name.trim(),
+        email: profile.email.trim(),
+      });
+      setUser(updated);
+      showToast({ title: 'Profile updated', variant: 'success' });
+    } catch (err) {
+      showToast({ title: err.message || 'Unable to update profile', variant: 'error' });
+    } finally {
+      setSavingProfile(false);
+    }
   };
 
-  const handlePasswordSave = (e) => {
+  const handlePasswordSave = async (e) => {
     e.preventDefault();
     if (passwords.newPassword !== passwords.confirmPassword) {
-      showToast({
-        title: 'Passwords do not match',
-        variant: 'error',
-      });
+      showToast({ title: 'Passwords do not match', variant: 'error' });
       return;
     }
-    showToast({
-      title: 'Password form validated',
-      description: 'Password updates will connect in Phase 5.',
-      variant: 'info',
-    });
-    setPasswords({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    setSavingPassword(true);
+    try {
+      await changeMyPassword({
+        currentPassword: passwords.currentPassword,
+        newPassword: passwords.newPassword,
+      });
+      setPasswords({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      showToast({ title: 'Password updated successfully', variant: 'success' });
+    } catch (err) {
+      showToast({ title: err.message || 'Unable to update password', variant: 'error' });
+    } finally {
+      setSavingPassword(false);
+    }
   };
+
+  if (loading) {
+    return (
+      <AccountLayout title="Account Profile" description="Manage your personal details.">
+        <LoadingSpinner label="Loading profile..." />
+      </AccountLayout>
+    );
+  }
 
   return (
     <AccountLayout
@@ -76,7 +108,7 @@ export default function ProfilePage() {
           </div>
 
           <div className="mt-6 flex justify-end border-t border-[#E4E4E7] pt-4">
-            <Button type="submit" size="sm">
+            <Button type="submit" size="sm" loading={savingProfile}>
               Save Changes
             </Button>
           </div>
@@ -119,7 +151,7 @@ export default function ProfilePage() {
           </div>
 
           <div className="mt-6 flex justify-end border-t border-[#E4E4E7] pt-4">
-            <Button type="submit" variant="secondary" size="sm">
+            <Button type="submit" variant="secondary" size="sm" loading={savingPassword}>
               Update Password
             </Button>
           </div>

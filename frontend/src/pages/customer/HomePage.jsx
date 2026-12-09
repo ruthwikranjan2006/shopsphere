@@ -1,24 +1,70 @@
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
-import { SAMPLE_CATEGORIES, SAMPLE_PRODUCTS } from '../../data/uiFoundationData';
+import { fetchCategories, fetchProducts } from '../../services/catalogService';
 import ProductGrid from '../../components/common/ProductGrid';
 import Button from '../../components/ui/Button';
+import ErrorState from '../../components/ui/ErrorState';
+import { useAuth } from '../../context/AuthContext';
+import { useWishlist } from '../../context/WishlistContext';
 import { useToast } from '../../context/ToastContext';
 
 export default function HomePage() {
+  const [categories, setCategories] = useState([]);
+  const [featured, setFeatured] = useState([]);
+  const [newest, setNewest] = useState([]);
+  const [bestSellers, setBestSellers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const { isAuthenticated } = useAuth();
+  const { isWishlisted, toggleWishlist } = useWishlist();
   const { showToast } = useToast();
+  const navigate = useNavigate();
 
-  const featuredProducts = SAMPLE_PRODUCTS.filter((p) => p.featured).slice(0, 4);
-  const newArrivals = SAMPLE_PRODUCTS.filter((p) => p.isNew).slice(0, 4);
-  const bestSellers = SAMPLE_PRODUCTS.filter((p) => p.isBestSeller).slice(0, 4);
+  const loadHomeData = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [cats, featRes, newRes, topRes] = await Promise.all([
+        fetchCategories(),
+        fetchProducts({ featured: 'true', limit: 4 }),
+        fetchProducts({ sort: 'newest', limit: 4 }),
+        fetchProducts({ sort: 'rating', limit: 4 }),
+      ]);
+      setCategories(cats);
+      setFeatured(featRes.products);
+      setNewest(newRes.products);
+      setBestSellers(topRes.products);
+    } catch (err) {
+      setError(err.message || 'Unable to load storefront catalog.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  const handleWishlistPreview = (product) => {
-    showToast({
-      title: `${product.name}`,
-      description: 'Wishlist persistence will connect to the API in Phase 5.',
-      variant: 'info',
-    });
+  useEffect(() => {
+    loadHomeData();
+  }, [loadHomeData]);
+
+  const handleWishlistToggle = async (product) => {
+    if (!isAuthenticated) {
+      showToast({ title: 'Sign in to save items to your wishlist', variant: 'info' });
+      navigate('/login');
+      return;
+    }
+    try {
+      const added = await toggleWishlist(product.id);
+      showToast({
+        title: added ? `Saved ${product.name}` : `Removed ${product.name} from wishlist`,
+        variant: 'success',
+      });
+    } catch (err) {
+      showToast({ title: err.message || 'Could not update wishlist', variant: 'error' });
+    }
   };
+
+  const heroProducts = featured.slice(0, 2);
 
   return (
     <div>
@@ -52,30 +98,36 @@ export default function HomePage() {
 
           <div className="lg:col-span-6">
             <div className="grid grid-cols-2 gap-4">
-              <Link
-                to="/products/prod-1"
-                className="aspect-[4/5] overflow-hidden rounded-md border border-[#E4E4E7] bg-[#F4F4F5]"
-              >
-                <img
-                  src="/images/products/ceramic-vessel.svg"
-                  alt="Stoneware Architectural Vessel"
-                  className="h-full w-full object-cover transition-transform duration-300 hover:scale-[1.02]"
-                />
-              </Link>
-              <Link
-                to="/products/prod-2"
-                className="aspect-[4/5] overflow-hidden rounded-md border border-[#E4E4E7] bg-[#F4F4F5]"
-              >
-                <img
-                  src="/images/products/studio-headphones.svg"
-                  alt="Reference Studio Headphones"
-                  className="h-full w-full object-cover transition-transform duration-300 hover:scale-[1.02]"
-                />
-              </Link>
+              {heroProducts.length > 0 ? (
+                heroProducts.map((item) => (
+                  <Link
+                    key={item.id}
+                    to={`/products/${item.id}`}
+                    className="aspect-[4/5] overflow-hidden rounded-md border border-[#E4E4E7] bg-[#F4F4F5]"
+                  >
+                    <img
+                      src={item.images?.[0]?.imageUrl || '/images/products/ceramic-vessel.svg'}
+                      alt={item.name}
+                      className="h-full w-full object-cover transition-transform duration-300 hover:scale-[1.02]"
+                    />
+                  </Link>
+                ))
+              ) : (
+                <>
+                  <div className="aspect-[4/5] rounded-md border border-[#E4E4E7] bg-[#F4F4F5]" />
+                  <div className="aspect-[4/5] rounded-md border border-[#E4E4E7] bg-[#F4F4F5]" />
+                </>
+              )}
             </div>
           </div>
         </div>
       </section>
+
+      {error && (
+        <div className="mx-auto max-w-7xl px-4 pt-10 sm:px-6 lg:px-8">
+          <ErrorState description={error} onRetry={loadHomeData} />
+        </div>
+      )}
 
       {/* Featured Categories */}
       <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
@@ -85,19 +137,19 @@ export default function HomePage() {
               Browse by Category
             </h2>
             <p className="mt-1 text-xs text-[#71717A]">
-              Four focused collections across living, workspace, and wardrobe.
+              Focused collections across living, workspace, and wardrobe.
             </p>
           </div>
           <Link
             to="/products"
-            className="text-xs font-medium text-[#18181B] hover:underline underline-offset-4"
+            className="text-xs font-medium text-[#18181B] underline-offset-4 hover:underline"
           >
             View all products
           </Link>
         </div>
 
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {SAMPLE_CATEGORIES.map((category) => (
+          {categories.map((category) => (
             <Link
               key={category.id}
               to={`/categories/${category.slug}`}
@@ -129,13 +181,18 @@ export default function HomePage() {
           </div>
           <Link
             to="/products"
-            className="text-xs font-medium text-[#18181B] hover:underline underline-offset-4"
+            className="text-xs font-medium text-[#18181B] underline-offset-4 hover:underline"
           >
             Shop all
           </Link>
         </div>
         <div className="mt-6">
-          <ProductGrid products={featuredProducts} onWishlistToggle={handleWishlistPreview} />
+          <ProductGrid
+            products={featured}
+            loading={loading}
+            isWishlisted={isWishlisted}
+            onWishlistToggle={handleWishlistToggle}
+          />
         </div>
       </section>
 
@@ -148,13 +205,18 @@ export default function HomePage() {
           </div>
           <Link
             to="/products?sort=newest"
-            className="text-xs font-medium text-[#18181B] hover:underline underline-offset-4"
+            className="text-xs font-medium text-[#18181B] underline-offset-4 hover:underline"
           >
             View newest
           </Link>
         </div>
         <div className="mt-6">
-          <ProductGrid products={newArrivals} onWishlistToggle={handleWishlistPreview} />
+          <ProductGrid
+            products={newest}
+            loading={loading}
+            isWishlisted={isWishlisted}
+            onWishlistToggle={handleWishlistToggle}
+          />
         </div>
       </section>
 
@@ -183,17 +245,22 @@ export default function HomePage() {
         <div className="flex items-end justify-between border-b border-[#E4E4E7] pb-4">
           <div>
             <h2 className="text-lg font-semibold tracking-tight text-[#18181B]">Best Sellers</h2>
-            <p className="mt-1 text-xs text-[#71717A]">Most requested designs from our catalog.</p>
+            <p className="mt-1 text-xs text-[#71717A]">Top rated designs from our catalog.</p>
           </div>
           <Link
             to="/products?sort=rating"
-            className="text-xs font-medium text-[#18181B] hover:underline underline-offset-4"
+            className="text-xs font-medium text-[#18181B] underline-offset-4 hover:underline"
           >
             Top rated
           </Link>
         </div>
         <div className="mt-6">
-          <ProductGrid products={bestSellers} onWishlistToggle={handleWishlistPreview} />
+          <ProductGrid
+            products={bestSellers}
+            loading={loading}
+            isWishlisted={isWishlisted}
+            onWishlistToggle={handleWishlistToggle}
+          />
         </div>
       </section>
     </div>
