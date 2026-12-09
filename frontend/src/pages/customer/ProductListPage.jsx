@@ -21,8 +21,13 @@ const DEFAULT_FILTERS = {
 
 export default function ProductListPage() {
   const [searchParams] = useSearchParams();
-  const initialSort = searchParams.get('sort') || 'featured';
-  const [filters, setFilters] = useState({ ...DEFAULT_FILTERS, sortBy: initialSort });
+  const urlSort = searchParams.get('sort') || 'featured';
+  const [filters, setFilters] = useState({ ...DEFAULT_FILTERS, sortBy: urlSort });
+
+  useEffect(() => {
+    setFilters((prev) => (prev.sortBy === urlSort ? prev : { ...prev, sortBy: urlSort }));
+    setCurrentPage(1);
+  }, [urlSort]);
   const [currentPage, setCurrentPage] = useState(1);
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);

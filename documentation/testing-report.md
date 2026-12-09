@@ -69,3 +69,11 @@ Testing entries are logged incrementally as each phase is implemented and verifi
 | P7-03 | Concurrent double-checkout protection (same user cart row lock) | Passed | `SELECT ... FOR UPDATE` serialized double-submit into `[201, 400]` |
 | P7-04 | Multi-item checkout transaction rollback on later stock shortfall | Passed | First item stock remained unchanged (`5`) after second item failed |
 | P7-05 | COD payment lifecycle & concurrent cancellation idempotency | Passed | COD starts `PENDING`, concurrent double-cancel restores stock once (`[200, 409]`), cancelled order rejects `PAID` (`400`), delivered COD marks `PAID` (`200`) |
+
+## Phase 8 — Complete System Integration
+
+| Test ID | Scenario | Status | Notes |
+| --- | --- | --- | --- |
+| P8-01 | Codebase audit for mock data or placeholders | Passed | Zero mock/fixture imports remain in `frontend/src` or `backend/src` |
+| P8-02 | End-to-end Workflows 1–12 via Vite proxy -> Express -> PostgreSQL (`verify-phase8-e2e.mjs`) | Passed | All `12/12` workflows (auth, catalog, cart, wishlist, COD checkout, order history, admin publish, inventory sync, tracking status, review moderation, cancellation restore, low-stock notification) passed |
+| P8-03 | Post-polish frontend build (`npm run build`) & backend suite (`npm test`) | Passed | Vite built in `5.40s`; backend passed `12/12` tests |
