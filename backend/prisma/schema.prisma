@@ -6,3 +6,360 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+
+enum UserRole {
+  CUSTOMER
+  ADMIN
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum AddressType {
+  HOME
+  WORK
+  OTHER
+}
+
+enum ProductStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum DiscountType {
+  PERCENTAGE
+  FIXED
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH_ON_DELIVERY
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  HIDDEN
+}
+
+enum NotificationType {
+  LOW_STOCK
+  OUT_OF_STOCK
+  NEW_ORDER
+  ORDER_STATUS
+  SYSTEM
+}
+
+enum InventoryMovementType {
+  INITIAL
+  RESTOCK
+  SALE
+  CANCELLATION_RESTORE
+  ADJUSTMENT
+}
+
+model User {
+  id                     String        @id @default(uuid()) @db.Uuid
+  name                   String        @db.VarChar(120)
+  email                  String        @unique @db.VarChar(255)
+  passwordHash           String        @map("password_hash") @db.VarChar(255)
+  role                   UserRole      @default(CUSTOMER)
+  accountStatus          AccountStatus @default(ACTIVE) @map("account_status")
+  passwordResetTokenHash String?       @map("password_reset_token_hash") @db.VarChar(255)
+  passwordResetExpiresAt DateTime?     @map("password_reset_expires_at")
+  createdAt              DateTime      @default(now()) @map("created_at")
+  updatedAt              DateTime      @updatedAt @map("updated_at")
+
+  addresses     Address[]
+  cart          Cart?
+  wishlist      Wishlist?
+  orders        Order[]
+  reviews       Review[]
+  notifications Notification[]
+
+  @@index([role, accountStatus])
+  @@map("users")
+}
+
+model Address {
+  id          String      @id @default(uuid()) @db.Uuid
+  userId      String      @map("user_id") @db.Uuid
+  fullName    String      @map("full_name") @db.VarChar(120)
+  phone       String      @db.VarChar(30)
+  addressLine String      @map("address_line") @db.VarChar(255)
+  city        String      @db.VarChar(100)
+  state       String      @db.VarChar(100)
+  postalCode  String      @map("postal_code") @db.VarChar(20)
+  country     String      @db.VarChar(100)
+  addressType AddressType @default(HOME) @map("address_type")
+  isDefault   Boolean     @default(false) @map("is_default")
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isDefault])
+  @@map("addresses")
+}
+
+model Category {
+  id          String    @id @default(uuid()) @db.Uuid
+  name        String    @db.VarChar(120)
+  slug        String    @unique @db.VarChar(140)
+  description String?   @db.Text
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  products Product[]
+
+  @@map("categories")
+}
+
+model Product {
+  id            String        @id @default(uuid()) @db.Uuid
+  sku           String        @unique @db.VarChar(64)
+  name          String        @db.VarChar(180)
+  description   String        @db.Text
+  price         Decimal       @db.Decimal(10, 2)
+  discountPrice Decimal?      @map("discount_price") @db.Decimal(10, 2)
+  categoryId    String        @map("category_id") @db.Uuid
+  stockQuantity Int           @default(0) @map("stock_quantity")
+  status        ProductStatus @default(DRAFT)
+  isFeatured    Boolean       @default(false) @map("is_featured")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  category           Category            @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  images             ProductImage[]
+  cartItems          CartItem[]
+  wishlistItems      WishlistItem[]
+  orderItems         OrderItem[]
+  reviews            Review[]
+  inventoryMovements InventoryMovement[]
+
+  @@index([categoryId, status])
+  @@index([status, isFeatured, createdAt])
+  @@map("products")
+}
+
+model ProductImage {
+  id           String   @id @default(uuid()) @db.Uuid
+  productId    String   @map("product_id") @db.Uuid
+  imageUrl     String   @map("image_url") @db.VarChar(500)
+  displayOrder Int      @default(0) @map("display_order")
+  altText      String   @default("") @map("alt_text") @db.VarChar(255)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, displayOrder])
+  @@map("product_images")
+}
+
+model Cart {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @unique @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items CartItem[]
+
+  @@map("carts")
+}
+
+model CartItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  cartId    String   @map("cart_id") @db.Uuid
+  productId String   @map("product_id") @db.Uuid
+  quantity  Int      @default(1)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  cart    Cart    @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, productId])
+  @@index([productId])
+  @@map("cart_items")
+}
+
+model Wishlist {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @unique @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user  User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items WishlistItem[]
+
+  @@map("wishlists")
+}
+
+model WishlistItem {
+  id         String   @id @default(uuid()) @db.Uuid
+  wishlistId String   @map("wishlist_id") @db.Uuid
+  productId  String   @map("product_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  wishlist Wishlist @relation(fields: [wishlistId], references: [id], onDelete: Cascade)
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([wishlistId, productId])
+  @@index([productId])
+  @@map("wishlist_items")
+}
+
+model Coupon {
+  id            String       @id @default(uuid()) @db.Uuid
+  code          String       @unique @db.VarChar(64)
+  discountType  DiscountType @map("discount_type")
+  discountValue Decimal      @map("discount_value") @db.Decimal(10, 2)
+  minOrderValue Decimal      @default(0) @map("min_order_value") @db.Decimal(10, 2)
+  startDate     DateTime     @map("start_date")
+  expiryDate    DateTime     @map("expiry_date")
+  usageLimit    Int          @map("usage_limit")
+  usedCount     Int          @default(0) @map("used_count")
+  isActive      Boolean      @default(true) @map("is_active")
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  orders Order[]
+
+  @@index([isActive, startDate, expiryDate])
+  @@map("coupons")
+}
+
+model Order {
+  id                  String        @id @default(uuid()) @db.Uuid
+  userId              String        @map("user_id") @db.Uuid
+  couponId            String?       @map("coupon_id") @db.Uuid
+  couponCodeSnapshot  String?       @map("coupon_code_snapshot") @db.VarChar(64)
+  orderNumber         String        @unique @map("order_number") @db.VarChar(40)
+  shippingFullName    String        @map("shipping_full_name") @db.VarChar(120)
+  shippingPhone       String        @map("shipping_phone") @db.VarChar(30)
+  shippingAddressLine String        @map("shipping_address_line") @db.VarChar(255)
+  shippingCity        String        @map("shipping_city") @db.VarChar(100)
+  shippingState       String        @map("shipping_state") @db.VarChar(100)
+  shippingPostalCode  String        @map("shipping_postal_code") @db.VarChar(20)
+  shippingCountry     String        @map("shipping_country") @db.VarChar(100)
+  shippingAddressType AddressType   @map("shipping_address_type")
+  subtotal            Decimal       @db.Decimal(10, 2)
+  discount            Decimal       @default(0) @db.Decimal(10, 2)
+  shippingCost        Decimal       @default(0) @map("shipping_cost") @db.Decimal(10, 2)
+  total               Decimal       @db.Decimal(10, 2)
+  orderStatus         OrderStatus   @default(PENDING) @map("order_status")
+  paymentStatus       PaymentStatus @default(PENDING) @map("payment_status")
+  stockRestored       Boolean       @default(false) @map("stock_restored")
+  createdAt           DateTime      @default(now()) @map("created_at")
+  updatedAt           DateTime      @updatedAt @map("updated_at")
+
+  user    User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  coupon  Coupon?     @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  items   OrderItem[]
+  payment Payment?
+
+  @@index([userId, createdAt])
+  @@index([orderStatus, createdAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id          String  @id @default(uuid()) @db.Uuid
+  orderId     String  @map("order_id") @db.Uuid
+  productId   String  @map("product_id") @db.Uuid
+  productName String  @map("product_name") @db.VarChar(180)
+  sku         String  @db.VarChar(64)
+  unitPrice   Decimal @map("unit_price") @db.Decimal(10, 2)
+  quantity    Int
+  lineTotal   Decimal @map("line_total") @db.Decimal(10, 2)
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([productId])
+  @@map("order_items")
+}
+
+model Payment {
+  id             String        @id @default(uuid()) @db.Uuid
+  orderId        String        @unique @map("order_id") @db.Uuid
+  paymentMethod  PaymentMethod @default(CASH_ON_DELIVERY) @map("payment_method")
+  paymentStatus  PaymentStatus @default(PENDING) @map("payment_status")
+  transactionRef String?       @map("transaction_ref") @db.VarChar(120)
+  paidAt         DateTime?     @map("paid_at")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([paymentStatus])
+  @@map("payments")
+}
+
+model Review {
+  id        String       @id @default(uuid()) @db.Uuid
+  userId    String       @map("user_id") @db.Uuid
+  productId String       @map("product_id") @db.Uuid
+  rating    Int
+  comment   String       @db.Text
+  status    ReviewStatus @default(PENDING)
+  createdAt DateTime     @default(now()) @map("created_at")
+  updatedAt DateTime     @updatedAt @map("updated_at")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Restrict)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, productId])
+  @@index([productId, status, createdAt])
+  @@map("reviews")
+}
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  type      NotificationType
+  message   String           @db.Text
+  isRead    Boolean          @default(false) @map("is_read")
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+  @@map("notifications")
+}
+
+model InventoryMovement {
+  id               String                @id @default(uuid()) @db.Uuid
+  productId        String                @map("product_id") @db.Uuid
+  movementType     InventoryMovementType @map("movement_type")
+  quantityChange   Int                   @map("quantity_change")
+  previousQuantity Int                   @map("previous_quantity")
+  newQuantity      Int                   @map("new_quantity")
+  reason           String                @db.VarChar(255)
+  createdAt        DateTime              @default(now()) @map("created_at")
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([productId, createdAt])
+  @@map("inventory_movements")
+}
