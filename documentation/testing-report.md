@@ -31,3 +31,15 @@ Testing entries are logged incrementally as each phase is implemented and verifi
 | P3-05 | Unique & foreign key constraints | Passed | Verified `P2002` on duplicate email/SKU/coupon/cart item and `P2003`/FK restrict on invalid/referenced category |
 | P3-06 | Non-negative inventory constraint | Passed | Verified `chk_products_stock_non_negative` rejects `stockQuantity: -1` |
 | P3-07 | Prisma transaction rollback | Passed | Verified failed `$transaction` leaves zero partial rows |
+
+## Phase 4 — Backend API and Authentication Development
+
+| Test ID | Scenario | Status | Notes |
+| --- | --- | --- | --- |
+| P4-01 | `GET /api/health` | Passed | Returned `200 OK` with `"database": "connected"` |
+| P4-02 | Auth lifecycle (register, duplicate 409, login, wrong password 401, `/me` 401/200, expiring reset token) | Passed | Verified bcrypt hashing, JWT auth, and single-use reset token |
+| P4-03 | Users & RBAC (privilege escalation 400, admin guard 403, suspend/reactivate 403/200) | Passed | Strict Zod schema blocks `role` updates on `/users/me` |
+| P4-04 | Addresses CRUD & cross-user ownership (`403`) | Passed | Verified Customer B cannot modify Customer A's address |
+| P4-05 | Categories & Products CRUD, draft visibility (`404`), and FK restrict (`409`) | Passed | Verified draft hiding and category deletion protection |
+| P4-06 | Cart, Wishlist move-to-cart, Coupons, COD Checkout, Review moderation & Order cancellation | Passed | Verified atomic stock decrement/restore, snapshots, and duplicate cancel protection |
+| P4-07 | Admin inventory adjustment, notifications, dashboard overview & CSV export | Passed | Verified negative stock rejection (`400`) and `text/csv` export (`200`) |

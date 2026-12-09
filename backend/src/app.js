@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import morgan from 'morgan';
 import env from './config/env.js';
 import apiRoutes from './routes/index.js';
+import { apiLimiter } from './middleware/rateLimitMiddleware.js';
 import { notFoundHandler, errorHandler } from './middleware/errorMiddleware.js';
 
 const app = express();
@@ -22,7 +23,7 @@ if (env.nodeEnv !== 'test') {
   app.use(morgan('dev'));
 }
 
-app.use('/api', apiRoutes);
+app.use('/api', apiLimiter, apiRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

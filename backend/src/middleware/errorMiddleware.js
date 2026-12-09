@@ -8,20 +8,53 @@ export function notFoundHandler(req, res) {
   });
 }
 
-export function errorHandler(err, req, res, _next) {
-  const statusCode = err.statusCode || 500;
-  const message =
-    statusCode === 500 && env.nodeEnv === 'production'
-      ? 'Internal Server Error'
-      : err.message || 'Internal Server Error';
+function mapKnownError(err) {
+  if (err.statusCode) {
+    return { statusCode: err.statusCode, message: err.message, errors: err.errors || null };
+  }
 
-  if (env.nodeEnv !== 'test') {
+  if (err.type === 'entity.parse.failed') {
+    return { statusCode: 400, message: 'Malformed JSON request body.', errors: null };
+  }
+
+  if (err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError') {
+    return { statusCode: 401, message: 'Invalid or expired authentication token.', errors: null };
+  }
+
+  if (err.code === 'P2002') {
+    const fields = Array.isArray(err.meta?.target) ? err.meta.target.join(', ') : 'unique field';
+    return { statusCode: 409, message: `A record with this ${fields} already exists.`, errors: null };
+  }
+
+  if (err.code === 'P2003') {
+    return {
+      statusCode: 409,
+      message: 'Operation violates a related record constraint.',
+      errors: null,
+    };
+  }
+
+  if (err.code === 'P2025') {
+    return { statusCode: 404, message: 'Requested record was not found.', errors: null };
+  }
+
+  if (String(err.message).includes('chk_products_stock_non_negative')) {
+    return { statusCode: 400, message: 'Insufficient stock: inventory cannot be negative.', errors: null };
+  }
+
+  return {
+    statusCode: 500,
+    message: env.nodeEnv === 'production' ? 'Internal Server Error' : err.message || 'Internal Server Error',
+    errors: null,
+  };
+}
+
+export function errorHandler(err, req, res, _next) {
+  const mapped = mapKnownError(err);
+
+  if (env.nodeEnv !== 'test' && mapped.statusCode >= 500) {
     console.error('[ShopSphere Error]', err.message);
   }
 
-  return sendError(res, {
-    statusCode,
-    message,
-    errors: err.errors || null,
-  });
+  return sendError(res, mapped);
 }
