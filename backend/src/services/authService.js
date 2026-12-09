@@ -4,6 +4,7 @@ import prisma from '../config/database.js';
 import env from '../config/env.js';
 import AppError from '../utils/appError.js';
 import { signAccessToken } from '../utils/jwt.js';
+import { sendPasswordResetEmail } from '../utils/mailer.js';
 
 const BCRYPT_ROUNDS = 12;
 const RESET_TTL_MS = 15 * 60 * 1000;
@@ -81,9 +82,12 @@ export async function requestPasswordReset({ email }) {
     },
   });
 
-  if (env.nodeEnv === 'development') {
-    console.log(`[ShopSphere Dev Password Reset] Email=${email} Token=${rawToken}`);
-  }
+  const resetUrl = `${env.frontendUrl}/reset-password?token=${rawToken}`;
+  await sendPasswordResetEmail({
+    to: user.email,
+    name: user.name,
+    resetUrl,
+  });
 
   return { requested: true };
 }

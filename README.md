@@ -113,6 +113,12 @@ ShopSphere/
    JWT_SECRET="replace-with-a-strong-random-secret-at-least-32-chars"
    JWT_EXPIRES_IN=7d
    CORS_ORIGIN=http://localhost:5173
+   FRONTEND_URL=http://localhost:5173
+   SMTP_HOST=smtp.example.com
+   SMTP_PORT=587
+   SMTP_USER=your-smtp-user
+   SMTP_PASS=your-smtp-password
+   MAIL_FROM="ShopSphere <no-reply@shopsphere.local>"
    SEED_ADMIN_NAME="ShopSphere Admin"
    SEED_ADMIN_EMAIL="admin@shopsphere.local"
    SEED_ADMIN_PASSWORD="your-strong-local-admin-password"

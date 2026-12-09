@@ -102,3 +102,4 @@ Testing entries are logged incrementally as each phase is implemented and verifi
 | P10-03 | Prisma migration status & full backend test suite | Schema in sync; `17/17` tests pass | `1` migration up to date; `17/17` passed | Pass | — | — |
 | P10-04 | Postman collection JSON validation | Valid JSON covering all API groups | Parsed cleanly (`7` endpoint folders) | Pass | — | — |
 | P10-05 | Live cloud deployment (Vercel/Render/Managed Postgres) | Public deployed URL verified | Not executed (no cloud hosting credentials configured) | Blocked | — | Prepared `render.yaml`, `vercel.json`, `_redirects`, and `deployment-guide.md` for deployment |
+| P10-06 | Nodemailer reset-password email delivery (`mailer.test.js`) | Email sent with escaped HTML & reset link; password reset & login succeed; unknown email silent `200` | Passed (`18/18` total backend tests) | Pass | — | — |

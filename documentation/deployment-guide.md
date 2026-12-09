@@ -38,6 +38,10 @@
 | `JWT_SECRET` | Cryptographically random string (>= 32 characters) |
 | `JWT_EXPIRES_IN` | `7d` |
 | `CORS_ORIGIN` | `https://shopsphere.yourdomain.com` (comma-separated for multiple origins) |
+| `FRONTEND_URL` | `https://shopsphere.yourdomain.com` (used for password reset links) |
+| `SMTP_HOST` / `SMTP_PORT` | SMTP host and port (`587` or `465`) for Nodemailer password reset emails |
+| `SMTP_USER` / `SMTP_PASS` | SMTP username and password / app key |
+| `MAIL_FROM` | `"ShopSphere <no-reply@yourdomain.com>"` |
 
 ### Build & Start Commands (configured in `render.yaml`)
 
