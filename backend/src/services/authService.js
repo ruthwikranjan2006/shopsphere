@@ -64,7 +64,7 @@ export async function loginUser({ email, password }) {
   return { user: sanitizeUser(user), token };
 }
 
-export async function requestPasswordReset({ email }) {
+export async function requestPasswordReset({ email, requestOrigin }) {
   const user = await prisma.user.findUnique({ where: { email } });
   if (!user || user.accountStatus === 'SUSPENDED') {
     return { requested: true };
@@ -82,7 +82,11 @@ export async function requestPasswordReset({ email }) {
     },
   });
 
-  const resetUrl = `${env.frontendUrl}/reset-password?token=${rawToken}`;
+  const allowedOrigin =
+    requestOrigin && env.corsOrigins.includes(requestOrigin)
+      ? requestOrigin.replace(/\/$/, '')
+      : env.frontendUrl;
+  const resetUrl = `${allowedOrigin}/reset-password?token=${rawToken}`;
   await sendPasswordResetEmail({
     to: user.email,
     name: user.name,

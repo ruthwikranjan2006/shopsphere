@@ -42,7 +42,10 @@ export async function me(req, res) {
 
 export async function forgotPassword(req, res, next) {
   try {
-    await authService.requestPasswordReset(req.validated.body);
+    await authService.requestPasswordReset({
+      ...req.validated.body,
+      requestOrigin: req.headers.origin,
+    });
     return sendSuccess(res, {
       message: 'If an account matches that email, password reset instructions have been issued.',
       data: null,
