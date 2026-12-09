@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { sendSuccess } from '../utils/apiResponse.js';
 import healthRoutes from './healthRoutes.js';
 import authRoutes from './authRoutes.js';
 import userRoutes from './userRoutes.js';
@@ -17,6 +18,33 @@ import notificationRoutes from './notificationRoutes.js';
 import reportRoutes from './reportRoutes.js';
 
 const router = Router();
+
+router.get('/', (req, res) => {
+  return sendSuccess(res, {
+    message: 'ShopSphere API is running',
+    data: {
+      health: '/api/health',
+      endpoints: [
+        '/api/health',
+        '/api/auth',
+        '/api/users',
+        '/api/addresses',
+        '/api/categories',
+        '/api/products',
+        '/api/cart',
+        '/api/wishlist',
+        '/api/coupons',
+        '/api/checkout',
+        '/api/orders',
+        '/api/payments',
+        '/api/inventory',
+        '/api/reviews',
+        '/api/notifications',
+        '/api/admin/reports',
+      ],
+    },
+  });
+});
 
 router.use('/health', healthRoutes);
 router.use('/auth', authRoutes);
