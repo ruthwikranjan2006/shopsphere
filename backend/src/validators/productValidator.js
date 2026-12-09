@@ -1,7 +1,14 @@
 import { z } from 'zod';
 
+const SAFE_IMAGE_URL_REGEX = /^(\/[a-zA-Z0-9._~:/?#[\]@!$&'()*+,;=-]+|https?:\/\/.+)$/;
+
 const imageItem = z.object({
-  imageUrl: z.string().trim().min(1).max(500),
+  imageUrl: z
+    .string()
+    .trim()
+    .min(1)
+    .max(500)
+    .regex(SAFE_IMAGE_URL_REGEX, 'Image URL must be a relative / path or http(s) URL.'),
   displayOrder: z.number().int().min(0).default(0),
   altText: z.string().trim().max(255).optional().default(''),
 });

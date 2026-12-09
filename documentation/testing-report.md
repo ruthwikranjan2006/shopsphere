@@ -77,3 +77,18 @@ Testing entries are logged incrementally as each phase is implemented and verifi
 | P8-01 | Codebase audit for mock data or placeholders | Passed | Zero mock/fixture imports remain in `frontend/src` or `backend/src` |
 | P8-02 | End-to-end Workflows 1–12 via Vite proxy -> Express -> PostgreSQL (`verify-phase8-e2e.mjs`) | Passed | All `12/12` workflows (auth, catalog, cart, wishlist, COD checkout, order history, admin publish, inventory sync, tracking status, review moderation, cancellation restore, low-stock notification) passed |
 | P8-03 | Post-polish frontend build (`npm run build`) & backend suite (`npm test`) | Passed | Vite built in `5.40s`; backend passed `12/12` tests |
+
+## Phase 9 — Testing, Security and Optimization
+
+| Test ID | Scenario | Expected Result | Actual Result | Pass/Fail | Defect Ref | Resolution |
+| --- | --- | --- | --- | --- | --- | --- |
+| P9-01 | Helmet security headers & `X-Powered-By` removal | `nosniff` present, `X-Powered-By` absent | Verified via `security.phase9.test.js` | Pass | — | — |
+| P9-02 | Rate-limit headers & reverse proxy support | `RateLimit-Limit` / `Remaining` returned | Verified headers; enabled `trust proxy` | Pass | DEF-007 | Added `app.set('trust proxy', 1)` |
+| P9-03 | CORS allowlist enforcement | Configured origin allowed; untrusted origin omitted | Verified via `Origin` header test | Pass | DEF-007 | Added `corsOrigins` list parser in `env.js` |
+| P9-04 | Tampered & expired JWT rejection | `401` without sensitive trace | Both rejected with `401` | Pass | — | — |
+| P9-05 | Malformed JSON, bad UUID & `javascript:` XSS imageUrl | `400` clean error envelope | All three rejected (`400`) | Pass | DEF-007 | Added `SAFE_IMAGE_URL_REGEX` in `productValidator.js` |
+| P9-06 | SQL injection string & CSV formula injection | SQLi neutralized; CSV formula prefixed `'` | `200` empty match; CSV sanitized | Pass | — | — |
+| P9-07 | Production dependency audit (`npm audit`) | Zero production runtime vulnerabilities | Frontend `0`; backend `0` prod vulns (6 dev-only) | Pass | — | — |
+| P9-08 | Vite vendor chunk optimization (`npm run build`) | Clean split chunks without errors | Built in `3.88s` (`vendor-react`, `vendor-http`, `vendor-icons`) | Pass | — | — |
+| P9-09 | Full backend test suites (`npm test`) | All 3 suites pass | `17/17` passed (`0` failures) | Pass | — | — |
+| P9-10 | Live Chrome visual & responsive viewport inspection | Desktop/laptop/tablet/mobile screenshots | Blocked (Chrome remote debugging inactive) | Blocked | — | Verified responsive Tailwind classes (`sm:`, `md:`, `lg:`, `overflow-x-auto`) in source; visual capture deferred until Chrome debugging enabled |

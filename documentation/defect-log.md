@@ -1,0 +1,11 @@
+# ShopSphere — Defect Log
+
+| Defect ID | Phase | Component / File | Description | Severity | Resolution | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| DEF-001 | Phase 1 | `backend/src/controllers/healthController.js` | HTTP `503` health response returned `success: true` when database was unreachable | Low | Updated `getHealth` to return `success: dbStatus.connected` | Resolved |
+| DEF-002 | Phase 3 | `backend/node_modules/.prisma/client` | `npx prisma generate` hit Windows `EPERM` renaming `query_engine-windows.dll.node` while an external `nodemon` process held a lock | Low | Client JS/TS schemas generated cleanly; documented stopping active backend before re-running `prisma generate` | Mitigated |
+| DEF-003 | Phase 7 | `backend/src/services/checkoutService.js` | Concurrent double-checkout from the same user under PostgreSQL `ReadCommitted` could read stale cart items before the first commit cleared them | High | Added `SELECT ... FOR UPDATE` row lock on `carts` inside `placeOrder` transaction + 6-char hex order numbers; verified with `checkout.phase7.test.js` | Resolved |
+| DEF-004 | Phase 7 | `backend/src/services/paymentService.js` | Cancelled orders could potentially have `paymentStatus` updated to `PAID` | Medium | Added guard rejecting `PAID` transition when `order.orderStatus === 'CANCELLED'` (`400`) | Resolved |
+| DEF-005 | Phase 8 | `frontend/src/pages/customer/ProductListPage.jsx` | Navigating between `/products?sort=newest` and `/products?sort=rating` while already mounted on `/products` did not resync `filters.sortBy` | Low | Added `useEffect` syncing `urlSort` into `filters.sortBy` and resetting page to `1` | Resolved |
+| DEF-006 | Phase 8 | `frontend/src/pages/admin/*`, `Badge.jsx` | Admin unit quantities, statuses, and payment values rendered inside boxed badges | Low | Added `plain` mode to `Badge.jsx` and applied across all 8 admin pages | Resolved |
+| DEF-007 | Phase 9 | `backend/src/validators/productValidator.js`, `backend/src/app.js` | Product `imageUrl` accepted arbitrary URL schemes and `express-rate-limit` lacked `trust proxy` for reverse-proxy deployments | Medium | Added safe `http(s)://` / `/` regex check on `imageUrl`, multi-origin `CORS_ORIGIN` parsing, and `app.set('trust proxy', 1)` | Resolved |
